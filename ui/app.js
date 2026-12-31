@@ -107,12 +107,13 @@ async function signIn() {
 }
 
 let lastKey = '', lastTab = 0;
+const tops = new Map(); // kam až byl Katalog odrolovaný, ať se tam jde vrátit
 function panel() {
   const t = T(), icons = Object.fromEntries(pack.items.map(i => [i.id, i.icon])), box = $('#panel');
   const order = ['zmeny', 'mody', 'nastaveni', 'novinky', 'katalog'].indexOf(tab) * 10 + (tab === 'mody' ? GROUPS.indexOf(group) : 0), key = tab === 'katalog' ? catalog.key : [tab, group, steps.length, finished, mode === 'working'].join();
   const show = nodes => {
     const top = box.scrollTop; box.replaceChildren(...nodes);
-    if (key !== lastKey) { box.scrollTop = 0; arrive(nodes, Math.sign(order - lastTab)); } else box.scrollTop = top;
+    if (key !== lastKey) { tops.set(lastKey, top); box.scrollTop = tab === 'katalog' && tops.get(key) || 0; arrive(nodes, Math.sign(order - lastTab)); } else box.scrollTop = top;
     lastKey = key; lastTab = order;
   };
   if (tab === 'katalog') return show(catalog.nodes());

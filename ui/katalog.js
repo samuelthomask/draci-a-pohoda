@@ -28,7 +28,7 @@ export function makeCatalog(app) {
   const { el, invoke } = app, $ = s => document.querySelector(s);
   const empty = () => ({ add: [], remove: [], tried: [], on: false, notes: null, released: null });
   let d = { ...empty(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
-  let kind = 'mod', sort = 'relevance', text = '', hits = null, total = 0, page = null, view = 'hledani', busy = false, ask = 0;
+  let kind = 'mod', sort = 'relevance', text = '', hits = null, total = 0, page = null, view = 'hledani', busy = false, ask = 0, list = 0;
   const T = () => app.T().cat, save = () => localStorage.setItem(KEY, JSON.stringify(d));
   const num = n => new Intl.NumberFormat(app.lang, { notation: 'compact', maximumFractionDigits: 1 }).format(n);
   const count = () => d.add.filter(a => !a.dep).length + d.remove.length;
@@ -43,7 +43,7 @@ export function makeCatalog(app) {
   /* ---------- Modrinth ---------- */
   async function search(more) {
     const mine = ++ask, facets = [['project_type:' + kind], ['versions:' + app.pack.minecraft], ...(kind === 'mod' ? [['categories:forge']] : [])];
-    if (!more) { hits = null; app.draw(); }
+    if (!more) { hits = null; list++; app.draw(); }
     try {
       const r = await api(`search?query=${encodeURIComponent(text)}&index=${sort}&limit=${PAGE}&offset=${more ? hits.length : 0}&facets=${q(facets)}`);
       if (mine !== ask) return;
@@ -56,11 +56,11 @@ export function makeCatalog(app) {
   const best = list => list.find(v => v.version_type === 'release') ?? list[0];
 
   async function detail(id) {
-    const mine = ++ask, back = page; view = 'stranka'; page = null; app.error(null); app.draw();
+    const mine = ++ask, back = view === 'stranka' ? page : null; view = 'stranka'; page = null; app.error(null); app.draw();
     try {
       const p = await api('project/' + encodeURIComponent(id)), type = typeOf(p), versions = await versionsOf(p.id, type);
       const v = best(versions), names = await needs(v);
-      if (mine === ask) page = { p, type, versions, v, needs: names, back };
+      if (mine === ask) page = { p, type, versions, v, needs: names, back, open: mine };
     } catch (e) { if (mine !== ask) return; view = 'hledani'; hits ?? search(); app.error(e); }
     app.draw();
   }
@@ -180,7 +180,7 @@ export function makeCatalog(app) {
 
   let timer;
   return {
-    get key() { return ['katalog', view, view === 'stranka' ? page?.p.id : kind, view === 'hledani' && !!hits].join(); }, get view() { return view; }, get text() { return text; }, count, remove, state, drop,
+    get key() { return ['katalog', view, view === 'stranka' ? page?.open : list, view === 'hledani' && !!hits].join(); }, get view() { return view; }, get text() { return text; }, count, remove, state, drop,
     get kind() { return kind; }, get sort() { return sort; },
     set kind(k) { kind = k; view = 'hledani'; search(); }, set sort(s) { sort = s; search(); },
     type(s) { text = s; view = 'hledani'; clearTimeout(timer); timer = setTimeout(search, 300); },
