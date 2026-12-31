@@ -58,6 +58,9 @@ for (const i of items) {
 
 // Jeden projekt může mít v packu víc souborů, id proto musí být jedinečné.
 const seen = {}; for (const i of items) { seen[i.id] = (seen[i.id] ?? 0) + 1; if (seen[i.id] > 1) i.id += '#' + seen[i.id]; }
+// Co správce změnil přes katalog v aplikaci, má přednost před složkou.
+const dropped = old?.dropped ?? [], byHand = (old?.items ?? []).filter(o => o.catalog);
+items.splice(0, items.length, ...items.filter(i => !dropped.includes(i.id) && !byHand.some(o => o.id === i.id)), ...byHand);
 const removed = new Set(old?.removed ?? []);
 if (old) {
   for (const i of items) { const o = old.items.find(o => o.id === i.id); if (o) { const r = new Set([...(o.replaces ?? []), ...(o.path !== i.path ? [o.path] : [])]); r.delete(i.path); if (r.size) i.replaces = [...r]; } }
@@ -102,5 +105,5 @@ items.sort((a, b) => a.path.split('/')[0].localeCompare(b.path.split('/')[0]) ||
 const notes = notesFile ? JSON.parse(fs.readFileSync(notesFile)) : { cs: [], en: [] };
 const history = [{ version, date: new Date().toISOString().slice(0, 10), ...notes }, ...(old?.history ?? []).filter(h => h.version !== version)];
 fs.writeFileSync(OUT, JSON.stringify({ format: 1, name: 'Draci a pohoda', version, minecraft: index.dependencies.minecraft, forge: index.dependencies.forge,
-  app: old.app, history, items, configs, presets, fresh, removed: [...removed] }, null, 1));
+  app: old.app, history, items, configs, presets, fresh, removed: [...removed], dropped }, null, 1));
 console.log(`${version}: ${items.length} souborů, bez odkazu ${items.filter(i => !i.url).length}, odebrané ${removed.size}`);

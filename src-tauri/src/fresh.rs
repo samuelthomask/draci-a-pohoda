@@ -247,6 +247,10 @@ fn java(env: &Env) -> Option<PathBuf> {
         .find(|j| j.is_file())
 }
 
+pub fn today() -> String {
+    iso(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()))[..10].into()
+}
+
 fn iso(secs: u64) -> String {
     let (days, s) = ((secs / 86400) as i64 + 719_468, secs % 86400);
     let era = days / 146_097;

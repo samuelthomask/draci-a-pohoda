@@ -200,9 +200,18 @@ pub fn agent() -> Res<ureq::Agent> {
         .build())
 }
 
-pub fn fetch(agent: &ureq::Agent, url: &str, local: Option<&str>) -> Res<Pack> {
-    let text = agent.get(url).call().or_else(|e| fail("offline", e))?.into_string().or_else(|e| fail("offline", e))?;
-    parse(&text, local)
+pub fn fetch(agent: &ureq::Agent, url: &str) -> Res<String> {
+    agent.get(url).call().or_else(|e| fail("offline", e))?.into_string().or_else(|e| fail("offline", e))
+}
+
+/// Připraví soubor packu do jiné složky: vezme ho ze hry, a když tam není, stáhne ho.
+pub fn export(agent: &ureq::Agent, root: &Path, item: &Item, dir: &Path) -> Res<()> {
+    let (from, to) = (root.join(&item.path), dir.join(&item.path));
+    fs::create_dir_all(to.parent().unwrap_or(dir)).map_err(disk)?;
+    if hash(&from).is_ok_and(|h| h == item.sha512) {
+        return fs::copy(from, to).map(|_| ()).map_err(disk);
+    }
+    fetch_item(agent, item, &to, &AtomicBool::new(false), &|_| {})
 }
 
 fn hash(path: &Path) -> std::io::Result<String> {

@@ -1,10 +1,11 @@
 import texts from './texty.js';
 import { render, lamp, W, H } from './scena.js';
+import { makeCatalog } from './katalog.js';
 
 const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-let set = {}, lang = 'cs', pack = null, steps = [], sets = [], setBusy = null, tab = 'zmeny', mode = 'loading', prog = null, finished = false, found = [], error = null, setup = null, group = 'mods', appNew = false, kind = null, launchers = [], here = new Set(), playing = false, renewing = false, packAsk = false;
+let set = {}, lang = 'cs', pack = null, steps = [], sets = [], setBusy = null, tab = 'zmeny', mode = 'loading', prog = null, finished = false, found = [], error = null, setup = null, group = 'mods', appNew = false, kind = null, launchers = [], here = new Set(), playing = false, renewing = false, account = null, login = null;
 const T = () => texts[lang];
 
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
@@ -36,7 +37,7 @@ function slide(box) {
   Object.assign(bar.style, { width: on.offsetWidth + 'px', height: on.offsetHeight + 'px', transform: `translate(${on.offsetLeft}px, ${on.offsetTop}px)` });
   if (first) { bar.offsetWidth; bar.style.transition = ''; }
 }
-const slideAll = () => ['nav', '#druhy', '.jazyk'].forEach(s => slide($(s)));
+const slideAll = () => ['nav', '#druhy', '#kat-druh', '.jazyk'].forEach(s => slide($(s)));
 /** Celé stránky se prolnou, drak vedle běží dál. */
 const view = m => m.startsWith('setup') ? m === 'setupDone' ? 'hotovo' : 'instalace' : m === 'choose' ? 'vyber' : m === 'waiting' ? 'cekej' : ['loading', 'checking', 'offline'].includes(m) ? 'cekani' : 'obsah';
 async function go(next) {
@@ -83,20 +84,43 @@ function setRow(p) {
   r.dataset.sada = p.id; return r;
 }
 
+/** Přihlášení správce. Komu nepatří, toho nezajímá, proto je až dole. */
+function accountRow() {
+  const t = T();
+  if (!account?.ready) return null;
+  const side = account.user ? [el('span', { className: 'pouzito' }, tick(), account.user), el('button', { className: 'odkaz', textContent: t.signOut, onclick: async () => { await invoke('github_logout').catch(showError); account.user = null; draw(); } })]
+    : login ? [el('b', { className: 'kod', textContent: login.code }), el('button', { className: 'druhe', textContent: t.openGitHub, onclick: () => { navigator.clipboard?.writeText(login.code).catch(() => {}); invoke('open', { target: 'https://github.com/login/device' }); } }), el('button', { className: 'odkaz', textContent: t.later, onclick: () => { login = null; draw(); } })]
+    : [el('button', { className: 'druhe', textContent: t.signIn, onclick: signIn })];
+  return el('div', { className: 'spravce' }, el('div', {}, el('h3', { textContent: t.admin }), el('p', { textContent: login ? t.signCode : account.user ? t.adminOn : t.adminText })), el('div', { className: 'volby' }, ...side));
+}
+async function signIn() {
+  error = null;
+  try {
+    const mine = login = await invoke('github_start'); draw();
+    while (login === mine) {
+      await new Promise(r => setTimeout(r, (mine.interval + 1) * 1000));
+      const user = login === mine && await invoke('github_poll');
+      if (user) { account.user = user; burst(40); break; }
+    }
+  } catch (e) { error = e; }
+  login = null; draw();
+}
+
 let lastKey = '', lastTab = 0;
 function panel() {
   const t = T(), icons = Object.fromEntries(pack.items.map(i => [i.id, i.icon])), box = $('#panel');
-  const order = ['zmeny', 'mody', 'nastaveni', 'novinky'].indexOf(tab) * 10 + (tab === 'mody' ? GROUPS.indexOf(group) : 0), key = [tab, group, steps.length, finished, mode === 'working'].join();
+  const order = ['zmeny', 'mody', 'nastaveni', 'novinky', 'katalog'].indexOf(tab) * 10 + (tab === 'mody' ? GROUPS.indexOf(group) : 0), key = tab === 'katalog' ? catalog.key : [tab, group, steps.length, finished, mode === 'working'].join();
   const show = nodes => {
     const top = box.scrollTop; box.replaceChildren(...nodes);
     if (key !== lastKey) { box.scrollTop = 0; arrive(nodes, Math.sign(order - lastTab)); } else box.scrollTop = top;
     lastKey = key; lastTab = order;
   };
+  if (tab === 'katalog') return show(catalog.nodes());
   if (tab === 'novinky') return show(pack.history.map(release));
-  if (tab === 'nastaveni') return show([el('p', { className: 'uvod', textContent: t.setsText }), ...(pack.presets ?? []).map(setRow)]);
+  if (tab === 'nastaveni') return show([el('p', { className: 'uvod', textContent: t.setsText }), ...(pack.presets ?? []).map(setRow), accountRow()].filter(Boolean));
   if (tab === 'mody') {
     const q = $('#hledat').value.toLowerCase(), list = pack.items.filter(i => kindOf(i.path) === group && (i.name + i.path).toLowerCase().includes(q));
-    return show(list.length ? list.map(i => row(i.name, file(i.path), i.icon, '', i.page ? link(t.page, i.page) : null)) : [el('p', { className: 'prazdno', textContent: t.nothing })]);
+    return show(list.length ? list.map(i => row(i.name, file(i.path), i.icon, '', el('span', { className: 'rada' }, admin() ? catalog.state(i.id) === 'pryc' ? el('button', { className: 'odkaz', textContent: t.cat.keep, onclick: () => catalog.drop(i.id) }) : el('button', { className: 'odkaz', textContent: t.cat.remove, onclick: () => catalog.remove(i) }) : null, i.page ? link(t.page, i.page) : null))) : [el('p', { className: 'prazdno', textContent: t.nothing })]);
   }
   if (!steps.length && mode === 'working') return show([el('div', { className: 'prazdno' }, el('h2', { textContent: t.prepTitle }), el('p', { textContent: t.prepText }))]);
   if (!steps.length) return show([el('div', { className: 'prazdno' }, el('h2', { textContent: finished ? t.doneTitle : t.emptyTitle }), el('p', { textContent: t.emptyText }), finished && kind === 'modrinth' ? el('p', { textContent: t.memory }) : null)]);
@@ -105,6 +129,14 @@ function panel() {
   const line = s => row(s.name, file(s.kind === 'remove' ? s.from[0] : s.path) + (s.kind === 'update' && file(s.from[0]) !== file(s.path) ? `, ${t.was} ${file(s.from[0])}` : ''), icons[s.id], s.kind,
     side(s), s.path);
   show([...(manual.length ? [el('div', { className: 'prazdno', style: 'padding:14px 0' }, el('h2', { textContent: t.onlyManualTitle(manual.length) }), el('p', { textContent: t.manualText }))] : []), ...manual.map(line), ...grouped(doable(), line)]);
+}
+
+const admin = () => !!account?.user;
+function catalogBar() {
+  const box = $('#kat-druh'), t = T(), sort = $('#kat-razeni');
+  if (!box.querySelector('button')) box.append(...['mod', 'resourcepack', 'shader'].map(k => { const b = el('button', { onclick: () => { catalog.kind = k; } }); b.dataset.k = k; return b; }));
+  box.querySelectorAll('button').forEach(b => { b.textContent = t.groups[{ mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks' }[b.dataset.k]]; b.setAttribute('aria-pressed', b.dataset.k === catalog.kind); });
+  sort.ariaLabel = t.cat.sort; sort.replaceChildren(...Object.entries(t.cat.sorts).map(([value, textContent]) => el('option', { value, textContent, selected: value === catalog.sort })));
 }
 
 function groupBar() {
@@ -132,14 +164,18 @@ function draw() {
   $('#nova').hidden = !appNew || v !== 'obsah' || work; $('#nova button').textContent = renewing ? t.renewing : pack?.app.file ? t.update : t.download; $('#nova button').disabled = renewing;
   if (!work || !prog) say($('#stav'), { loading: t.loading, checking: t.checking, choose: t.choose, waiting: 'Modrinth App', offline: t.offlineShort, working: steps.length ? t.loading : t.prepTitle, ready: n ? t.ready(pack?.version) : steps.length ? '' : t.current(pack?.version) }[mode] ?? t.setupStatus);
   const hid = $('#chyba').hidden; $('#chyba').hidden = !error;
-  if (error) { $('#chyba').textContent = `${t.err[error.code] ?? error} ${['hash', 'restore', 'disk'].includes(error.code) ? error.detail : ''}`; if (hid && !calm.matches) $('#chyba').animate([{ opacity: 0, transform: 'translateX(-14px)' }, { transform: 'translateX(5px)', offset: .55 }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
+  if (error) { $('#chyba').textContent = `${t.err[error.code] ?? error} ${['hash', 'restore', 'disk', 'duplicate', 'needs', 'nover'].includes(error.code) ? error.detail : ''}`; if (hid && !calm.matches) $('#chyba').animate([{ opacity: 0, transform: 'translateX(-14px)' }, { transform: 'translateX(5px)', offset: .55 }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
   const act = $('#akce');
   act.textContent = work ? t.stop : n && mode === 'ready' ? t.update : steps.length || mode === 'offline' ? t.again : mode === 'ready' ? playing ? t.playing : kind ? t.play : t.upToDate : t.checking;
   act.disabled = ['loading', 'checking'].includes(mode) || (work && !!prog && prog.files === prog.count) || (mode === 'ready' && !steps.length && (!kind || playing)) || !!setBusy;
+  const cat = tab === 'katalog' && v === 'obsah' && !work && catalog.view !== 'zmeny';
+  if (cat) { act.textContent = t.cat.changes(catalog.count()); act.disabled = !catalog.count(); }
+  act.hidden = tab === 'katalog' && !work && catalog.view === 'zmeny';
   $('#zmenit').hidden = work; $('#slozka').textContent = $('#slozka').title = set.folder ?? '';
   $('#prubeh').classList.toggle('jede', work);
   $('#pocet').textContent = steps.length || '';
-  $$('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab)); $('#hledat').hidden = $('#druhy').hidden = tab !== 'mody';
+  $$('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab)); $('#druhy').hidden = tab !== 'mody'; $('#kat').hidden = !(tab === 'katalog' && catalog.view === 'hledani'); $('#hledat').hidden = $('#druhy').hidden && $('#kat').hidden;
+  $('[data-tab=katalog]').hidden = !admin(); if (tab === 'katalog') catalogBar();
   if (v === 'vyber') $('#nalezene').replaceChildren(...(found.length ? found.map(f => el('li', {}, el('button', { onclick: () => use(f.path) }, el('strong', { textContent: f.name }), el('small', { textContent: `${f.launcher}, ${t.modsHere(f.mods)}` }), el('small', { textContent: f.path })))) : [el('li', { textContent: t.noneFound })]));
   if (v === 'vyber') {
     $('#novy').classList.toggle('prvni', !found.length); $('#novy-text').textContent = launchers.length ? t.newText : t.noLauncher;
@@ -178,8 +214,13 @@ setInterval(async () => {
   if (mode !== 'ready' || ids.length === here.size) return;
   here = new Set(ids); burst(10);
   if (doable().length || !manual.every(s => here.has(s.id))) return draw();
-  await check(); if (mode === 'ready' && doable().length) await update();
+  await sync();
 }, 2000);
+/** Srovná hru s packem. Vrací, jestli se to povedlo celé. */
+async function sync() {
+  await check(); if (mode === 'ready' && doable().length) await update();
+  return mode === 'ready' && !error && !doable().length;
+}
 async function play() {
   error = null; playing = true; draw();
   try { await invoke('play', { folder: set.folder }); burst(30); if (kind === 'vanilla') say($('#stav'), T().playVanilla); await new Promise(r => setTimeout(r, 6000)); } catch (e) { error = e; }
@@ -196,6 +237,8 @@ async function check() {
 async function start() {
   error = null; await go('loading');
   try { pack = await invoke('fetch'); } catch (e) { await go('offline'); return showError(e); }
+  await catalog.resume().catch(showError); error = null;
+  invoke('github_user').then(a => { account = a; draw(); }).catch(() => {});
   appNew = newer(pack.app.version, await invoke('version'));
   if (appNew && pack.app.file && await askApp()) { await renew(); if (!error) return; }
   const failed = error;
@@ -204,14 +247,15 @@ async function start() {
   if (mode === 'ready' && doable().length && !finished) ask();
 }
 
-/** Nabídne novou verzi samotného updateru. */
-function askApp() {
-  const t = T();
-  $('#okno h2').textContent = t.appTitle(pack.app.version);
-  $('#okno .telo').replaceChildren(el('p', { textContent: t.appText(mb(pack.app.file.size)) }));
-  $('#okno').returnValue = ''; $('#okno').showModal(); arrive($$('#okno .telo > p, #okno form'));
+/** Zeptá se v okně a počká na odpověď. */
+function confirm(title, nodes, yes, no = T().later) {
+  $('#okno h2').textContent = title; $('#okno .telo').replaceChildren(...nodes.filter(Boolean));
+  $('#okno .hlavni').textContent = yes; $('#okno .druhe').textContent = no;
+  $('#okno').returnValue = ''; $('#okno').showModal(); arrive($$('#okno li, #okno .telo > p, #okno form'));
   return new Promise(r => $('#okno').addEventListener('close', () => r($('#okno').returnValue === 'ano'), { once: true }));
 }
+/** Nabídne novou verzi samotného updateru. */
+const askApp = () => confirm(T().appTitle(pack.app.version), [el('p', { textContent: T().appText(mb(pack.app.file.size)) })], T().updateNow);
 /** Když to vyjde, program se sám zavře a otevře v nové verzi. */
 async function renew() {
   if (!pack.app.file) return invoke('open', { target: pack.app.url });
@@ -220,13 +264,10 @@ async function renew() {
 }
 
 /** Okno „je tu nová verze“ ukáže novinky od verze, kterou hráč naposledy instaloval. */
-function ask() {
+async function ask() {
   const t = T(), at = pack.history.findIndex(h => h.version === set.seen), news = pack.history.slice(0, at > 0 ? at : 1);
-  $('#okno h2').textContent = t.popTitle(pack.version);
-  $('#okno .telo').replaceChildren(...news.map(notes), el('p', { textContent: t.popCount(doable().length), style: 'margin-top:12px' }));
-  packAsk = true; $('#okno').returnValue = ''; $('#okno').showModal(); arrive($$('#okno li, #okno .telo > p, #okno form'));
+  if (await confirm(t.popTitle(pack.version), [...news.map(notes), el('p', { textContent: t.popCount(doable().length), style: 'margin-top:12px' })], t.updateNow)) update();
 }
-$('#okno').addEventListener('close', () => { if (packAsk && $('#okno').returnValue === 'ano') update(); packAsk = false; });
 
 async function update() {
   prog = null; shown.done = shown.bar = 0; error = null; tab = 'zmeny'; await go('working');
@@ -243,13 +284,14 @@ listen('progress', e => {
   $('#akce').disabled = prog.files === prog.count;
 });
 
-$('#akce').onclick = () => mode === 'working' ? invoke('stop') : mode === 'offline' ? start() : doable().length ? update() : !steps.length && kind ? play() : check();
+$('#akce').onclick = () => tab === 'katalog' && mode !== 'working' ? catalog.show('zmeny') : mode === 'working' ? invoke('stop') : mode === 'offline' ? start() : doable().length ? update() : !steps.length && kind ? play() : check();
 $('#zmenit').onclick = choose;
 $('#slozka').onclick = () => invoke('open', { target: set.folder });
 $('#nova button').onclick = renew;
 $('#cekej-zpet').onclick = choose;
 $('#jina').onclick = async () => { try { const f = await invoke('pick'); if (f) await use(f); } catch (e) { showError(e); } };
-$('#hledat').oninput = panel;
+$('#hledat').oninput = e => tab === 'katalog' ? catalog.type(e.target.value) : panel();
+$('#kat-razeni').onchange = e => { catalog.sort = e.target.value; };
 $('#i-zmenit').onclick = async () => { const d = await invoke('setup_pick'); if (d) setup.dir = d; draw(); };
 $('#i-akce').onclick = async () => {
   if (mode === 'setupDone') return invoke('setup_launch', { dir: setup.dir });
@@ -257,10 +299,15 @@ $('#i-akce').onclick = async () => {
   try { await invoke('setup_run', { dir: setup.dir, desktop: $('#i-plocha').checked }); burst(46); await go('setupDone'); } catch (e) { error = e; await go('setup'); }
   $('#i-akce').focus();
 };
-$$('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; error = null; draw(); });
+$$('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; error = null; $('#hledat').value = tab === 'katalog' ? catalog.text : ''; draw(); if (tab === 'katalog') catalog.open(); });
 $$('[data-lang]').forEach(b => b.onclick = () => { lang = set.lang = b.dataset.lang; save(); draw(); });
 document.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('resize', slideAll); document.fonts.ready.then(slideAll);
+
+const catalog = makeCatalog({
+  el, invoke, T, draw, confirm, sync, burst: n => burst(n), recheck: check, get lang() { return lang; }, get folder() { return set.folder; },
+  get pack() { return pack; }, set pack(p) { pack = p; }, error(e) { error = e; if (e) draw(); }, failed: () => error,
+});
 
 /* ---------- krčma ---------- */
 const cv = $('#scena'), cx = cv.getContext('2d'); cv.width = W; cv.height = H;

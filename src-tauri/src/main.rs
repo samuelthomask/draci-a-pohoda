@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod admin;
 mod engine;
 mod fresh;
 
+use admin::{Draft, GitHub};
 use engine::{Fail, Found, Pack, Preset, PresetState, Res, Step};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -24,7 +26,11 @@ struct Settings {
 
 struct Shared {
     file: PathBuf,
+    /// Seznam přesně tak, jak přišel z GitHubu.
+    base: Mutex<serde_json::Value>,
+    /// Seznam, podle kterého se pracuje. U správce může mít navíc zkoušené změny.
     pack: Mutex<Option<Pack>>,
+    device: Mutex<String>,
     stop: AtomicBool,
     busy: AtomicBool,
 }
@@ -54,9 +60,95 @@ fn save(s: State<Shared>, settings: Settings) -> Res<()> {
 #[tauri::command(async)]
 fn fetch(s: State<Shared>) -> Res<Pack> {
     let (url, local) = source();
-    let pack = engine::fetch(&engine::agent()?, &url, local)?;
+    let text = engine::fetch(&engine::agent()?, &url)?;
+    let pack = engine::parse(&text, local)?;
+    *s.base.lock().unwrap() = serde_json::from_str(&text).unwrap_or_default();
     *s.pack.lock().unwrap() = Some(pack.clone());
     Ok(pack)
+}
+
+/// Přepne na pack se změnami správce. Prázdný návrh vrátí pack z GitHubu.
+#[tauri::command(async)]
+fn draft(s: State<Shared>, draft: Draft) -> Res<Pack> {
+    let new = admin::apply(&s.base.lock().unwrap(), &draft)?;
+    let pack = engine::parse(&new.to_string(), source().1)?;
+    *s.pack.lock().unwrap() = Some(pack.clone());
+    Ok(pack)
+}
+
+fn github() -> Res<GitHub> {
+    Ok(GitHub::new(engine::agent()?))
+}
+
+#[derive(Serialize)]
+struct Account {
+    ready: bool,
+    user: Option<String>,
+}
+
+#[tauri::command(async)]
+fn github_user() -> Res<Account> {
+    let g = github()?;
+    let user = match g.token() {
+        None => None,
+        Some(t) => match g.user(&t) {
+            Err(e) if e.code == "login" => { g.forget(); None } // přihlášení na GitHubu někdo zrušil
+            r => Some(r?),
+        },
+    };
+    Ok(Account { ready: g.ready(), user })
+}
+
+#[derive(Serialize)]
+struct Login {
+    code: String,
+    interval: u64,
+}
+
+#[tauri::command(async)]
+fn github_start(s: State<Shared>) -> Res<Login> {
+    let (code, device, interval) = github()?.start()?;
+    *s.device.lock().unwrap() = device;
+    Ok(Login { code, interval })
+}
+
+#[tauri::command(async)]
+fn github_poll(s: State<Shared>) -> Res<Option<String>> {
+    let device = s.device.lock().unwrap().clone();
+    github()?.poll(&device)
+}
+
+#[tauri::command(async)]
+fn github_logout() -> Res<()> {
+    github()?.forget();
+    Ok(())
+}
+
+/// Vydá změny jako novou verzi packu pro všechny.
+#[tauri::command(async)]
+fn publish(s: State<Shared>, draft: Draft, cs: Vec<String>, en: Vec<String>) -> Res<Pack> {
+    let local = source().1;
+    let new = exclusive(&s, || {
+        github()?.publish(|now| {
+            let new = admin::release(now, &draft, &fresh::today(), &cs, &en)?;
+            engine::parse(&new.to_string(), local).map(|_| new)
+        })
+    })?;
+    let pack = engine::parse(&new.to_string(), local)?;
+    *s.base.lock().unwrap() = new;
+    *s.pack.lock().unwrap() = Some(pack.clone());
+    Ok(pack)
+}
+
+/// Mody, které musí i na server, nachystá do Stažených souborů a vrátí jejich složku.
+#[tauri::command(async)]
+fn server_files(app: tauri::AppHandle, s: State<Shared>, folder: String, ids: Vec<String>) -> Res<String> {
+    let (pack, agent) = (pack(&s)?, engine::agent()?);
+    let dir = app.path().download_dir().map_err(|e| Fail { code: "disk", detail: e.to_string() })?.join(format!("Draci a pohoda server {}", pack.version));
+    for i in pack.items.iter().filter(|i| ids.contains(&i.id) && i.path.starts_with("mods/")) {
+        engine::export(&agent, Path::new(&folder), i, &dir)?;
+    }
+    Ok(dir.display().to_string())
 }
 
 fn pack(s: &Shared) -> Res<Pack> {
@@ -288,7 +380,7 @@ fn setup_launch(app: tauri::AppHandle, dir: String) {
 #[tauri::command]
 fn open(target: String) {
     let web = ["https://modrinth.com/", "https://www.curseforge.com/", "https://github.com/samuelthomask/"].iter().any(|h| target.starts_with(h));
-    if web || Path::new(&target).join("mods").is_dir() {
+    if web || target == "https://github.com/login/device" || Path::new(&target).join("mods").is_dir() {
         let _ = std::process::Command::new("explorer.exe").arg(target).spawn();
     }
 }
@@ -313,10 +405,10 @@ fn main() {
                     std::thread::sleep(Duration::from_millis(250));
                 }
             });
-            app.manage(Shared { file, pack: Mutex::new(None), stop: AtomicBool::new(false), busy: AtomicBool::new(false) });
+            app.manage(Shared { file, base: Mutex::default(), pack: Mutex::new(None), device: Mutex::default(), stop: AtomicBool::new(false), busy: AtomicBool::new(false) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load, save, fetch, find, pick, check, update, presets, preset_apply, preset_restore, launchers, create, modrinth_new, base, arrived, launcher, play, version, self_update, stop, open, setup_info, setup_pick, setup_run, setup_launch])
+        .invoke_handler(tauri::generate_handler![load, save, fetch, find, pick, check, update, presets, preset_apply, preset_restore, launchers, create, modrinth_new, base, arrived, launcher, play, draft, github_user, github_start, github_poll, github_logout, publish, server_files, version, self_update, stop, open, setup_info, setup_pick, setup_run, setup_launch])
         .run(tauri::generate_context!())
         .expect("okno se nepodařilo otevřít");
 }

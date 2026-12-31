@@ -53,8 +53,10 @@
       <button role="tab" data-tab="mody" data-t="tabMods"></button>
       <button role="tab" data-tab="nastaveni" data-t="tabSets"></button>
       <button role="tab" data-tab="novinky" data-t="tabNews"></button>
+      <button role="tab" data-tab="katalog" data-t="tabCat" hidden></button>
     </nav>
     <div id="druhy" role="group" hidden></div>
+    <div id="kat" hidden><div id="kat-druh" role="group"></div><select id="kat-razeni"></select></div>
     <input id="hledat" type="search" hidden>
     <div id="panel" role="tabpanel" tabindex="0"></div>
   </section>
@@ -70,7 +72,7 @@
 <dialog id="okno">
   <h2></h2>
   <div class="telo"></div>
-  <form method="dialog"><button class="druhe" value="pozdeji" data-t="later"></button><button class="hlavni" value="ano" data-t="updateNow" autofocus></button></form>
+  <form method="dialog"><button class="druhe" value="pozdeji"></button><button class="hlavni" value="ano" autofocus></button></form>
 </dialog>
 <script type="module" src="app.js"></script>
 </body>

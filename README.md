@@ -12,6 +12,10 @@ Instalátor není podepsaný, Windows proto může varovat před neznámým vyda
 
 ## Nová verze packu
 
+Jednotlivé mody, resource packy a shadery přidává správce přímo v aplikaci v záložce Katalog. Takové změny jdou rovnou na GitHub, proto před ruční úpravou vždycky nejdřív `git pull`.
+
+Větší změny ze složky:
+
 1. Rozbal nový `.mrpack` do složky.
 2. Napiš změny do `zmeny.json`: `{"cs": ["…"], "en": ["…"]}`
 3. `node tools/pack.mjs <složka> <verze> zmeny.json`
@@ -28,7 +32,7 @@ Nastavení pro nové hráče je v `pack/zaklad.zip`, soubory převzaté z packu 
 
 `node tools/sestav.mjs` udělá `Draci a pohoda - instalace.exe`, testy `cargo test` ve složce `src-tauri`.
 
-Mody patří svým autorům. V `pack/files/mods` leží jen ty, které nemají odkaz jinde a jejichž licence šíření dovoluje: Albino Icon, All The Leaks, Book of Dragons Wingsuits a Boss Intros (MIT), Configured (LGPL 3.0), Craftable Name Tag (AFL 3.0). Písma: Grenze Gotisch a Alegreya Sans (OFL).
+Mody patří svým autorům. V `pack/files/mods` leží jen ty, které nemají odkaz jinde a jejichž licence šíření dovoluje: Albino Icon, All The Leaks, Book of Dragons Wingsuits a Boss Intros (MIT), Configured (LGPL 3.0), Craftable Name Tag (AFL 3.0). Písma: Grenze Gotisch a Alegreya Sans (OFL). Popisy modů převádí knihovna marked (MIT).
 
 ## Nová verze updateru
 
