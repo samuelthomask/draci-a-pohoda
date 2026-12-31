@@ -5,15 +5,15 @@
  "minecraft": "1.20.1",
  "forge": "47.4.28",
  "app": {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "url": "https://github.com/samuelthomask/draci-a-pohoda/releases/latest",
   "file": {
    "id": "updater",
    "name": "Updater",
    "path": "config/Draci-a-pohoda-instalace.exe",
-   "size": 1511079,
-   "sha512": "95623a9fa375369cfa03fd820c2d52b4439b6b979dbae163ee25ea5ef33e071cb559fe6c55d3c795193492ddc349fdd3a9fb58ec189c8c0f1a18d8d85ccf7231",
-   "url": "https://github.com/samuelthomask/draci-a-pohoda/releases/download/v1.4.0/Draci-a-pohoda-instalace.exe"
+   "size": 1511596,
+   "sha512": "fbc8a02f882782ae6364088f46b19616c9408bbb0fced099def085cb4af019a6324a2e13c194d24cb23806fb1133a73db75ad901aa40eea0b693124186394476",
+   "url": "https://github.com/samuelthomask/draci-a-pohoda/releases/download/v1.4.1/Draci-a-pohoda-instalace.exe"
   }
  },
  "history": [
