@@ -1,0 +1,445 @@
+//! Porovnání složky s packem, stažení a bezpečná výměna souborů. Bez okna, aby šlo testovat.
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha512};
+use std::{
+    collections::HashMap,
+    fs,
+    io::{Read, Write},
+    path::{Component, Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed},
+        Arc, Mutex,
+    },
+    time::Duration,
+};
+
+pub const WORK: &str = ".draci-updater";
+const DIRS: [&str; 6] = ["mods", "resourcepacks", "shaderpacks", "datapacks", "BODGeneticsPacks", "config"];
+const HOSTS: [&str; 3] = ["https://cdn.modrinth.com/", "https://edge.forgecdn.net/", "https://raw.githubusercontent.com/samuelthomask/"];
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Fail {
+    pub code: &'static str,
+    pub detail: String,
+}
+pub type Res<T> = Result<T, Fail>;
+fn fail<T>(code: &'static str, detail: impl ToString) -> Res<T> {
+    Err(Fail { code, detail: detail.to_string() })
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Release {
+    pub version: String,
+    pub date: String,
+    #[serde(default)]
+    pub cs: Vec<String>,
+    #[serde(default)]
+    pub en: Vec<String>,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Item {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub size: u64,
+    pub sha512: String,
+    pub url: Option<String>,
+    pub page: Option<String>,
+    pub icon: Option<String>,
+    /// Jinak zabalené kopie téže verze, které se nemusí měnit.
+    #[serde(default)]
+    pub accept: Vec<String>,
+    /// Starší soubory téhož modu.
+    #[serde(default)]
+    pub replaces: Vec<String>,
+    /// Jen nastavení: dřívější podoby z packu. Jiný obsah znamená, že si ho hráč upravil.
+    #[serde(default)]
+    pub old: Vec<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct App {
+    pub version: String,
+    pub url: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Pack {
+    pub format: u32,
+    pub name: String,
+    pub version: String,
+    pub minecraft: String,
+    pub forge: String,
+    pub app: App,
+    pub history: Vec<Release>,
+    pub items: Vec<Item>,
+    #[serde(default)]
+    pub configs: Vec<Item>,
+    #[serde(default)]
+    pub removed: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Add,
+    Update,
+    Remove,
+    Config,
+    /// Nemá přímý odkaz, hráč ho musí stáhnout sám.
+    Manual,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Step {
+    pub kind: Kind,
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub from: Vec<String>,
+    pub size: u64,
+    pub page: Option<String>,
+    #[serde(skip)]
+    disabled: bool,
+    #[serde(skip)]
+    local: Option<PathBuf>,
+}
+
+fn safe_path(p: &str) -> bool {
+    let path = Path::new(p);
+    !p.contains(['\\', ':'])
+        && path.components().count() > 1
+        && path.components().all(|c| matches!(c, Component::Normal(_)))
+        && DIRS.iter().any(|d| p.starts_with(&format!("{d}/")))
+}
+
+/// Seznam přichází z internetu: nesmí sáhnout mimo složky hry ani stahovat odjinud.
+pub fn parse(json: &str, local: Option<&str>) -> Res<Pack> {
+    let pack: Pack = serde_json::from_str(json).or_else(|e| fail("pack", e))?;
+    if pack.format != 1 {
+        return fail("newer", pack.format);
+    }
+    for i in pack.items.iter().chain(&pack.configs) {
+        let url_ok = i.url.as_deref().is_none_or(|u| HOSTS.iter().any(|h| u.starts_with(h)) || local.is_some_and(|l| u.starts_with(l)));
+        if !url_ok || !safe_path(&i.path) || !i.replaces.iter().all(|r| safe_path(r)) {
+            return fail("pack", &i.path);
+        }
+    }
+    match pack.removed.iter().find(|r| !safe_path(r)) {
+        Some(r) => fail("pack", r),
+        None => Ok(pack),
+    }
+}
+
+pub fn agent() -> Res<ureq::Agent> {
+    let tls = native_tls::TlsConnector::new().or_else(|e| fail("offline", e))?;
+    Ok(ureq::AgentBuilder::new()
+        .tls_connector(Arc::new(tls))
+        .user_agent("pack-updater/1.0")
+        .timeout_connect(Duration::from_secs(12))
+        .timeout_read(Duration::from_secs(30))
+        .build())
+}
+
+pub fn fetch(agent: &ureq::Agent, url: &str, local: Option<&str>) -> Res<Pack> {
+    let text = agent.get(url).call().or_else(|e| fail("offline", e))?.into_string().or_else(|e| fail("offline", e))?;
+    parse(&text, local)
+}
+
+fn hash(path: &Path) -> std::io::Result<String> {
+    let (mut file, mut sha, mut buf) = (fs::File::open(path)?, Sha512::new(), vec![0; 1 << 18]);
+    loop {
+        match file.read(&mut buf)? {
+            0 => return Ok(hex(&sha.finalize())),
+            n => sha.update(&buf[..n]),
+        }
+    }
+}
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Spustí práci nad všemi prvky na několika vláknech a zachová pořadí.
+fn parallel<T: Sync, R: Send>(threads: usize, list: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let (next, out) = (AtomicUsize::new(0), Mutex::new(Vec::new()));
+    std::thread::scope(|s| {
+        for _ in 0..threads.min(list.len()) {
+            s.spawn(|| loop {
+                let n = next.fetch_add(1, Relaxed);
+                let Some(x) = list.get(n) else { break };
+                let r = work(x);
+                out.lock().unwrap().push((n, r));
+            });
+        }
+    });
+    let mut out = out.into_inner().unwrap();
+    out.sort_by_key(|x| x.0);
+    out.into_iter().map(|x| x.1).collect()
+}
+
+fn off(p: &str) -> String {
+    format!("{p}.disabled")
+}
+
+pub fn plan(root: &Path, pack: &Pack, downloads: Option<&Path>) -> Res<Vec<Step>> {
+    if !root.join("mods").is_dir() {
+        return fail("nofolder", root.display());
+    }
+    if is_other(count(root, &names(pack)), pack) {
+        return fail("otherpack", root.display());
+    }
+    let has = |p: &str| root.join(p).is_file();
+    let step = |kind, i: &Item, from| Step { kind, id: i.id.clone(), name: i.name.clone(), path: i.path.clone(), from, size: i.size, page: i.page.clone(), disabled: false, local: None };
+
+    let mut steps: Vec<Step> = parallel(8, &pack.items, |i| -> Res<Option<Step>> {
+        // Vypnutý mod necháme vypnutý, hráč to tak chtěl.
+        let mut from: Vec<String> = i.replaces.iter().flat_map(|r| [r.clone(), off(r)]).filter(|r| has(r)).collect();
+        let disabled = !has(&i.path) && (has(&off(&i.path)) || (!from.is_empty() && from.iter().all(|f| f.ends_with(".disabled"))));
+        let target = if disabled { off(&i.path) } else { i.path.clone() };
+        let present = has(&target);
+        if present {
+            let h = hash(&root.join(&target)).or_else(|e| fail("disk", format!("{target}: {e}")))?;
+            if h == i.sha512 || i.accept.contains(&h) {
+                return Ok((!from.is_empty()).then(|| step(Kind::Remove, i, from)));
+            }
+            from.push(target);
+        }
+        let mut s = step(if from.is_empty() { Kind::Add } else { Kind::Update }, i, from);
+        s.disabled = disabled;
+        if i.url.is_none() {
+            // Některé rozbalovací programy pokazí v názvu diakritiku, obsah je ale správný.
+            if find_download(root.join(&i.path).parent().unwrap(), i).is_some() {
+                return Ok(None);
+            }
+            s.local = downloads.and_then(|d| find_download(d, i));
+            if s.local.is_none() {
+                s.kind = Kind::Manual;
+            }
+        }
+        Ok(Some(s))
+    })
+    .into_iter()
+    .collect::<Res<Vec<_>>>()?
+    .into_iter()
+    .flatten()
+    .collect();
+
+    for c in &pack.configs {
+        match hash(&root.join(&c.path)) {
+            Ok(h) if c.old.contains(&h) => steps.push(step(Kind::Config, c, vec![c.path.clone()])),
+            Err(_) if !has(&c.path) => steps.push(step(Kind::Config, c, vec![])),
+            _ => {}
+        }
+    }
+    for r in &pack.removed {
+        for p in [r.clone(), off(r)] {
+            if has(&p) {
+                let name = p.rsplit('/').next().unwrap_or(&p).to_string();
+                steps.push(Step { kind: Kind::Remove, id: p.clone(), name, path: p.clone(), from: vec![p], size: 0, page: None, disabled: false, local: None });
+            }
+        }
+    }
+    Ok(steps)
+}
+
+/// Soubor, který si hráč stáhl ze stránky autora, i když ho prohlížeč přejmenoval.
+fn find_download(dir: &Path, i: &Item) -> Option<PathBuf> {
+    fs::read_dir(dir).ok()?.flatten().find(|e| e.metadata().is_ok_and(|m| m.is_file() && m.len() == i.size) && hash(&e.path()).is_ok_and(|h| h == i.sha512)).map(|e| e.path())
+}
+
+#[derive(Clone, Serialize)]
+pub struct Progress {
+    pub done: u64,
+    pub total: u64,
+    pub files: usize,
+    pub count: usize,
+    pub name: String,
+}
+
+fn download(agent: &ureq::Agent, url: &str, to: &Path, item: &Item, stop: &AtomicBool, tick: &(impl Fn(u64) + Sync)) -> Res<()> {
+    let mut body = agent.get(url).call().or_else(|e| fail("download", format!("{}: {e}", item.name)))?.into_reader().take(item.size + 1);
+    let mut file = fs::File::create(to).or_else(|e| fail("disk", e))?;
+    let (mut sha, mut buf, mut got) = (Sha512::new(), vec![0; 1 << 16], 0u64);
+    loop {
+        if stop.load(Relaxed) {
+            return fail("stopped", "");
+        }
+        let n = match body.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) => {
+                tick(got.wrapping_neg());
+                return fail("download", format!("{}: {e}", item.name));
+            }
+        };
+        sha.update(&buf[..n]);
+        file.write_all(&buf[..n]).or_else(|e| fail("disk", e))?;
+        got += n as u64;
+        tick(n as u64);
+    }
+    if hex(&sha.finalize()) != item.sha512 {
+        tick(got.wrapping_neg());
+        return fail("hash", &item.name);
+    }
+    Ok(())
+}
+
+pub fn update(root: &Path, pack: &Pack, agent: &ureq::Agent, downloads: Option<&Path>, stop: &AtomicBool, report: &(impl Fn(Progress) + Sync)) -> Res<Vec<Step>> {
+    let steps: Vec<Step> = plan(root, pack, downloads)?.into_iter().filter(|s| s.kind != Kind::Manual).collect();
+    let items: HashMap<&str, &Item> = pack.items.iter().chain(&pack.configs).map(|i| (i.path.as_str(), i)).collect();
+    let work = root.join(WORK);
+    let temp = work.join("stahuji");
+    let disk = |e: std::io::Error| Fail { code: "disk", detail: e.to_string() };
+    let _ = fs::remove_dir_all(&temp);
+    fs::create_dir_all(&temp).map_err(disk)?;
+
+    // 1) Všechno nejdřív stáhnout a ověřit stranou, hry se zatím nedotkneme.
+    let get: Vec<(usize, &Step)> = steps.iter().enumerate().filter(|(_, s)| s.kind != Kind::Remove).collect();
+    let (total, done, files) = (get.iter().map(|x| x.1.size).sum(), AtomicU64::new(0), AtomicUsize::new(0));
+    let results = parallel(6, &get, |(n, s)| {
+        let (item, to) = (items[s.path.as_str()], temp.join(n.to_string()));
+        let tell = |add: u64| {
+            let done = done.fetch_add(add, Relaxed).wrapping_add(add);
+            report(Progress { done, total, files: files.load(Relaxed), count: get.len(), name: s.name.clone() });
+        };
+        let r = match (&s.local, &item.url) {
+            (Some(l), _) => fs::copy(l, &to).map(&tell).map_err(disk),
+            (_, Some(url)) => {
+                let mut r = download(agent, url, &to, item, stop, &tell);
+                for _ in 0..2 {
+                    if !matches!(&r, Err(f) if f.code == "download" || f.code == "hash") {
+                        break;
+                    }
+                    r = download(agent, url, &to, item, stop, &tell);
+                }
+                r
+            }
+            _ => fail("pack", &s.path),
+        };
+        match &r {
+            Ok(_) => {
+                files.fetch_add(1, Relaxed);
+                tell(0);
+            }
+            // Jedna chyba zastaví i ostatní vlákna.
+            Err(_) => stop.store(true, Relaxed),
+        }
+        r
+    });
+    if let Some(e) = results.iter().filter_map(|r| r.as_ref().err()).min_by_key(|e| e.code == "stopped") {
+        let _ = fs::remove_dir_all(&temp);
+        return Err(e.clone());
+    }
+
+    // 2) Výměna. Když se něco nepovede, vrátí se vše zpátky.
+    let backups = work.join("zaloha");
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()).to_string();
+    let backup = backups.join(&stamp);
+    let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let mut mv = |from: PathBuf, to: PathBuf| -> std::io::Result<()> {
+        fs::create_dir_all(to.parent().unwrap())?;
+        fs::rename(&from, &to)?;
+        moved.push((from, to));
+        Ok(())
+    };
+    let swap = steps.iter().enumerate().try_for_each(|(n, s)| {
+        for f in &s.from {
+            mv(root.join(f), backup.join(f)).map_err(|e| (f.clone(), e))?;
+        }
+        if s.kind != Kind::Remove {
+            let to = if s.disabled { off(&s.path) } else { s.path.clone() };
+            mv(temp.join(n.to_string()), root.join(&to)).map_err(|e| (to, e))?;
+        }
+        Ok::<_, (String, std::io::Error)>(())
+    });
+    if let Err((file, e)) = swap {
+        for (from, to) in moved.iter().rev() {
+            // Když nejde vrátit ani jeden soubor, záloha musí zůstat na disku.
+            if let Err(e) = fs::rename(to, from) {
+                return fail("restore", format!("{}: {e}", backup.display()));
+            }
+        }
+        let _ = fs::remove_dir_all(&temp);
+        let _ = fs::remove_dir_all(&backup);
+        // 5 a 32: soubor drží spuštěná hra.
+        let code = if matches!(e.raw_os_error(), Some(5 | 32)) { "locked" } else { "disk" };
+        return fail(code, format!("{file}: {e}"));
+    }
+    let _ = fs::remove_dir_all(&temp);
+    if backup.is_dir() {
+        for old in fs::read_dir(&backups).into_iter().flatten().flatten().filter(|d| d.file_name() != *stamp) {
+            let _ = fs::remove_dir_all(old.path());
+        }
+    }
+    Ok(steps)
+}
+
+#[derive(Clone, Serialize)]
+pub struct Found {
+    pub path: String,
+    pub name: String,
+    pub launcher: &'static str,
+    pub mods: usize,
+}
+
+fn mods(pack: &Pack) -> usize {
+    pack.items.iter().filter(|i| i.path.starts_with("mods/")).count()
+}
+/// Jiný modpack: chybí mu přes čtvrtinu našich modů a má hodně vlastních.
+fn is_other((ours, foreign): (usize, usize), pack: &Pack) -> bool {
+    foreign > 30 && ours * 4 < mods(pack) * 3
+}
+type Names<'a> = std::collections::HashSet<&'a str>;
+/// Jména všech modů, které v packu jsou nebo kdy byly.
+fn names(pack: &Pack) -> Names<'_> {
+    pack.items.iter().flat_map(|i| i.replaces.iter().chain([&i.path])).chain(&pack.removed).filter_map(|p| p.strip_prefix("mods/")).collect()
+}
+/// Kolik modů ve složce je z packu a kolik cizích. Podle toho se pozná úplně jiný modpack.
+fn count(dir: &Path, names: &Names) -> (usize, usize) {
+    let (ours, foreign): (Vec<String>, Vec<String>) = fs::read_dir(dir.join("mods")).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.trim_end_matches(".disabled").ends_with(".jar")).partition(|n| names.contains(n.trim_end_matches(".disabled")));
+    (ours.len(), foreign.len())
+}
+
+/// Projde obvyklá místa launcherů a vrátí složky, které vypadají jako náš pack.
+pub fn find(pack: &Pack, roaming: &Path, home: &Path) -> Vec<Found> {
+    let names = names(pack);
+    let mc = roaming.join(".minecraft");
+    let mut dirs = vec![("Minecraft", mc.clone())];
+    let mut sub = |launcher, dir: PathBuf, inner: &[&str]| {
+        for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+            dirs.extend(inner.iter().map(|i| (launcher, if i.is_empty() { e.path() } else { e.path().join(i) })));
+        }
+    };
+    sub("Modrinth App", roaming.join("ModrinthApp/profiles"), &[""]);
+    sub("Modrinth App", roaming.join("com.modrinth.theseus/profiles"), &[""]);
+    sub("Prism Launcher", roaming.join("PrismLauncher/instances"), &[".minecraft", "minecraft"]);
+    sub("CurseForge", home.join("curseforge/minecraft/Instances"), &[""]);
+    sub("Minecraft", mc.join("versions"), &[""]);
+    sub("Minecraft", mc.join("home"), &[""]);
+    let min = mods(pack) / 4;
+    let mut found: Vec<Found> = dirs
+        .into_iter()
+        .map(|(launcher, d)| (launcher, d.components().collect::<PathBuf>()))
+        .filter(|(_, d)| {
+            let c = count(d, &names);
+            c.0 > min && !is_other(c, pack)
+        })
+        .map(|(launcher, d)| Found { mods: count(&d, &names).0, name: d.components().rev().filter_map(|c| c.as_os_str().to_str()).find(|n| !n.ends_with("minecraft")).unwrap_or("").into(), path: d.display().to_string(), launcher })
+        .collect();
+    found.sort_by_key(|f| std::cmp::Reverse(f.mods));
+    found
+}
+
+/// Hráč může vybrat i samotné mods nebo složku instance o patro výš.
+pub fn normalize(picked: &Path) -> Option<PathBuf> {
+    let parent = picked.parent().unwrap_or(picked);
+    [picked.to_path_buf(), picked.join(".minecraft"), picked.join("minecraft")]
+        .into_iter()
+        .chain((picked.file_name().is_some_and(|n| n == "mods")).then(|| parent.to_path_buf()))
+        .find(|d| d.join("mods").is_dir())
+}
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;

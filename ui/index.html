@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Draci a pohoda</title>
+<link rel="stylesheet" href="styl.css">
+</head>
+<body>
+<aside aria-hidden="true"><canvas id="scena"></canvas></aside>
+<main>
+  <header>
+    <div>
+      <h1>Draci a pohoda</h1>
+      <p id="stav" role="status"></p>
+    </div>
+    <div class="jazyk" role="group" aria-label="Jazyk / Language">
+      <button data-lang="cs">Čeština</button><button data-lang="en">English</button>
+    </div>
+  </header>
+
+  <section id="instalace" hidden>
+    <h2 id="i-nadpis"></h2>
+    <p id="i-text"></p>
+    <div id="i-volby">
+      <div class="kam"><span><small data-t="setupWhere"></small><b id="i-slozka"></b></span><button class="odkaz" id="i-zmenit" data-t="change"></button></div>
+      <label><input type="checkbox" id="i-plocha" checked> <span data-t="setupDesktop"></span></label>
+    </div>
+    <button class="hlavni" id="i-akce"></button>
+  </section>
+
+  <section id="vyber" hidden>
+    <h2 data-t="whereTitle"></h2>
+    <p data-t="whereText"></p>
+    <ul id="nalezene"></ul>
+    <button class="druhe" id="jina" data-t="pick"></button>
+  </section>
+
+  <section id="obsah" hidden>
+    <nav role="tablist">
+      <button role="tab" data-tab="zmeny"><span data-t="tabChanges"></span> <b id="pocet"></b></button>
+      <button role="tab" data-tab="mody" data-t="tabMods"></button>
+      <button role="tab" data-tab="novinky" data-t="tabNews"></button>
+    </nav>
+    <div id="druhy" role="group" hidden></div>
+    <input id="hledat" type="search" hidden>
+    <div id="panel" role="tabpanel" tabindex="0"></div>
+  </section>
+
+  <p id="chyba" role="alert" hidden></p>
+  <footer hidden>
+    <div id="prubeh" hidden><div id="lista"></div></div>
+    <button class="slozka" id="slozka"></button>
+    <button class="odkaz" id="zmenit" data-t="change"></button>
+    <button class="hlavni" id="akce"></button>
+  </footer>
+</main>
+<dialog id="okno">
+  <h2></h2>
+  <div class="telo"></div>
+  <form method="dialog"><button class="druhe" value="pozdeji" data-t="later"></button><button class="hlavni" value="ano" data-t="updateNow" autofocus></button></form>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

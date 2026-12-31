@@ -1,0 +1,29 @@
+[package]
+name = "draci-a-pohoda-updater"
+version = "1.0.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+ureq = { version = "2", default-features = false, features = ["native-tls"] }
+native-tls = "0.2"
+rfd = { version = "0.15", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Otisky počítají přes gigabajt modů, tady se rychlost vyplatí víc než velikost.
+[profile.release.package.sha2]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3

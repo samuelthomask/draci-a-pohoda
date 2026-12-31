@@ -1,0 +1,25 @@
+# Draci a pohoda
+
+Updater našeho modpacku (Minecraft 1.20.1, Forge). Hráč vybere složku hry, updater stáhne změněné mody a cizích se nedotkne. Funguje s každým launcherem. Hru nespouští.
+
+*Updater for our modpack. Choose your game folder and it downloads what changed. It does not start the game.*
+
+**[Stáhnout instalátor / Download](https://github.com/samuelthomask/draci-a-pohoda/releases/latest)** (Windows 10 a 11, 1,4 MB)
+
+Instalátor není podepsaný, Windows proto může varovat před neznámým vydavatelem.
+
+## Nová verze packu
+
+1. Rozbal nový `.mrpack` do složky.
+2. Napiš změny do `zmeny.json`: `{"cs": ["…"], "en": ["…"]}`
+3. `node tools/pack.mjs <složka> <verze> zmeny.json`
+4. Nahraj složku `pack` na GitHub. Hráčům okno vyskočí při dalším spuštění.
+
+Upravené nastavení patří do `pack/files/config`. Kdo si soubor sám změnil, tomu zůstane jeho.
+Updater stahuje mody přímo z Modrinthu a CurseForge. Mod, který je jen na CurseForge, dostane číslo souboru do `tools/curseforge.json`. Bez něj ho hráč stahuje ručně.
+
+## Sestavení
+
+`node tools/sestav.mjs` udělá `Draci a pohoda - instalace.exe`, testy `cargo test` ve složce `src-tauri`.
+
+Mody patří svým autorům. V `pack/files/mods` leží jen ty, které nemají odkaz jinde a jejichž licence šíření dovoluje: Albino Icon, All The Leaks, Book of Dragons Wingsuits a Boss Intros (MIT), Configured (LGPL 3.0), Craftable Name Tag (AFL 3.0). Písma: Grenze Gotisch a Alegreya Sans (OFL).
