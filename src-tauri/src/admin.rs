@@ -6,8 +6,8 @@ use serde_json::{json, Value};
 
 const REPO: &str = "samuelthomask/draci-a-pohoda";
 const FILE: &str = "pack/pack.json";
-/// Veřejné označení updateru na GitHubu, není to tajný údaj. Prázdné znamená, že přihlášení ještě není nastavené.
-const CLIENT_ID: &str = "";
+/// Veřejné označení updateru na GitHubu, není to tajný údaj.
+const CLIENT_ID: &str = "Iv23liEIvVD4VJrw2eKK";
 const CATALOG: [&str; 3] = ["mods/", "resourcepacks/", "shaderpacks/"];
 
 /// Rozpracované změny správce.
