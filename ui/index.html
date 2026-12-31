@@ -12,6 +12,7 @@
     <div>
       <h1>Draci a pohoda</h1>
       <p id="stav" role="status"></p>
+      <p id="nova" hidden><span data-t="appNew"></span> <button class="odkaz" data-t="download"></button></p>
     </div>
     <div class="jazyk" role="group" aria-label="Jazyk / Language">
       <button data-lang="cs">Čeština</button><button data-lang="en">English</button>
@@ -37,8 +38,9 @@
 
   <section id="obsah" hidden>
     <nav role="tablist">
-      <button role="tab" data-tab="zmeny"><span data-t="tabChanges"></span> <b id="pocet"></b></button>
+      <button role="tab" data-tab="zmeny"><span data-t="tabChanges"></span><b id="pocet"></b></button>
       <button role="tab" data-tab="mody" data-t="tabMods"></button>
+      <button role="tab" data-tab="nastaveni" data-t="tabSets"></button>
       <button role="tab" data-tab="novinky" data-t="tabNews"></button>
     </nav>
     <div id="druhy" role="group" hidden></div>
@@ -48,7 +50,7 @@
 
   <p id="chyba" role="alert" hidden></p>
   <footer hidden>
-    <div id="prubeh" hidden><div id="lista"></div></div>
+    <div id="prubeh"><div id="lista"></div></div>
     <button class="slozka" id="slozka"></button>
     <button class="odkaz" id="zmenit" data-t="change"></button>
     <button class="hlavni" id="akce"></button>

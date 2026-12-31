@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512};
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs,
     io::{Read, Write},
     path::{Component, Path, PathBuf},
@@ -64,6 +64,18 @@ pub struct App {
     pub url: String,
 }
 
+/// Sada nastavení na jedno kliknutí: celé soubory v config a řádky v options.txt.
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Preset {
+    pub id: String,
+    pub name: HashMap<String, String>,
+    pub text: HashMap<String, String>,
+    #[serde(default)]
+    pub files: Vec<Item>,
+    #[serde(default)]
+    pub options: BTreeMap<String, String>,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Pack {
     pub format: u32,
@@ -76,6 +88,8 @@ pub struct Pack {
     pub items: Vec<Item>,
     #[serde(default)]
     pub configs: Vec<Item>,
+    #[serde(default)]
+    pub presets: Vec<Preset>,
     #[serde(default)]
     pub removed: Vec<String>,
 }
@@ -120,10 +134,17 @@ pub fn parse(json: &str, local: Option<&str>) -> Res<Pack> {
     if pack.format != 1 {
         return fail("newer", pack.format);
     }
-    for i in pack.items.iter().chain(&pack.configs) {
+    for i in pack.items.iter().chain(&pack.configs).chain(pack.presets.iter().flat_map(|p| &p.files)) {
         let url_ok = i.url.as_deref().is_none_or(|u| HOSTS.iter().any(|h| u.starts_with(h)) || local.is_some_and(|l| u.starts_with(l)));
         if !url_ok || !safe_path(&i.path) || !i.replaces.iter().all(|r| safe_path(r)) {
             return fail("pack", &i.path);
+        }
+    }
+    for p in &pack.presets {
+        let id_ok = !p.id.is_empty() && p.id.chars().all(|c| c.is_ascii_alphanumeric());
+        let options_ok = p.options.iter().all(|(k, v)| !k.is_empty() && !k.contains([':', '\n', '\r']) && !v.contains(['\n', '\r']));
+        if !id_ok || !options_ok || !p.files.iter().all(|f| f.path.starts_with("config/") && f.url.is_some()) {
+            return fail("pack", &p.id);
         }
     }
     match pack.removed.iter().find(|r| !safe_path(r)) {
@@ -255,6 +276,8 @@ pub struct Progress {
     pub files: usize,
     pub count: usize,
     pub name: String,
+    /// Cesta souboru, který se právě dostahoval.
+    pub ready: Option<String>,
 }
 
 fn download(agent: &ureq::Agent, url: &str, to: &Path, item: &Item, stop: &AtomicBool, tick: &(impl Fn(u64) + Sync)) -> Res<()> {
@@ -290,7 +313,6 @@ pub fn update(root: &Path, pack: &Pack, agent: &ureq::Agent, downloads: Option<&
     let items: HashMap<&str, &Item> = pack.items.iter().chain(&pack.configs).map(|i| (i.path.as_str(), i)).collect();
     let work = root.join(WORK);
     let temp = work.join("stahuji");
-    let disk = |e: std::io::Error| Fail { code: "disk", detail: e.to_string() };
     let _ = fs::remove_dir_all(&temp);
     fs::create_dir_all(&temp).map_err(disk)?;
 
@@ -299,19 +321,20 @@ pub fn update(root: &Path, pack: &Pack, agent: &ureq::Agent, downloads: Option<&
     let (total, done, files) = (get.iter().map(|x| x.1.size).sum(), AtomicU64::new(0), AtomicUsize::new(0));
     let results = parallel(6, &get, |(n, s)| {
         let (item, to) = (items[s.path.as_str()], temp.join(n.to_string()));
-        let tell = |add: u64| {
+        let tell = |add: u64, ready: Option<String>| {
             let done = done.fetch_add(add, Relaxed).wrapping_add(add);
-            report(Progress { done, total, files: files.load(Relaxed), count: get.len(), name: s.name.clone() });
+            report(Progress { done, total, files: files.load(Relaxed), count: get.len(), name: s.name.clone(), ready });
         };
+        let tick = |add: u64| tell(add, None);
         let r = match (&s.local, &item.url) {
-            (Some(l), _) => fs::copy(l, &to).map(&tell).map_err(disk),
+            (Some(l), _) => fs::copy(l, &to).map(&tick).map_err(disk),
             (_, Some(url)) => {
-                let mut r = download(agent, url, &to, item, stop, &tell);
+                let mut r = download(agent, url, &to, item, stop, &tick);
                 for _ in 0..2 {
                     if !matches!(&r, Err(f) if f.code == "download" || f.code == "hash") {
                         break;
                     }
-                    r = download(agent, url, &to, item, stop, &tell);
+                    r = download(agent, url, &to, item, stop, &tick);
                 }
                 r
             }
@@ -320,7 +343,7 @@ pub fn update(root: &Path, pack: &Pack, agent: &ureq::Agent, downloads: Option<&
         match &r {
             Ok(_) => {
                 files.fetch_add(1, Relaxed);
-                tell(0);
+                tell(0, Some(s.path.clone()));
             }
             // Jedna chyba zastaví i ostatní vlákna.
             Err(_) => stop.store(true, Relaxed),
@@ -373,6 +396,139 @@ pub fn update(root: &Path, pack: &Pack, agent: &ureq::Agent, downloads: Option<&
         }
     }
     Ok(steps)
+}
+
+#[derive(Clone, Serialize)]
+pub struct PresetState {
+    pub id: String,
+    /// Hra už má přesně tohle nastavení.
+    pub applied: bool,
+    /// Máme schované původní nastavení hráče.
+    pub backup: bool,
+}
+
+/// Původní nastavení hráče, None znamená, že soubor nebo řádek neexistoval.
+#[derive(Default, Serialize, Deserialize)]
+struct Before {
+    files: BTreeMap<String, Option<String>>,
+    options: BTreeMap<String, Option<String>>,
+}
+
+fn option<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    text.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix(':'))
+}
+
+/// Změní jen uvedené řádky, zbytek options.txt nechá na místě.
+fn with_options(text: &str, set: &BTreeMap<String, Option<String>>) -> String {
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut left = set.clone();
+    let mut out = String::new();
+    for l in text.lines() {
+        match l.split_once(':').and_then(|(k, _)| left.remove_entry(k)) {
+            Some((k, Some(v))) => out += &format!("{k}:{v}{nl}"),
+            Some((_, None)) => {}
+            None => out += &format!("{l}{nl}"),
+        }
+    }
+    for (k, v) in left {
+        if let Some(v) = v {
+            out += &format!("{k}:{v}{nl}");
+        }
+    }
+    out
+}
+
+fn before_path(root: &Path, id: &str) -> PathBuf {
+    root.join(WORK).join("nastaveni").join(format!("{id}.json"))
+}
+
+fn disk(e: std::io::Error) -> Fail {
+    Fail { code: "disk", detail: e.to_string() }
+}
+
+fn write_whole(to: &Path, body: &str) -> Res<()> {
+    fs::create_dir_all(to.parent().unwrap()).map_err(disk)?;
+    let temp = to.with_extension("draci-tmp");
+    fs::write(&temp, body).and_then(|_| fs::rename(&temp, to)).map_err(disk)
+}
+
+/// Spuštěná hra drží mody otevřené a při vypnutí by options.txt přepsala.
+fn closed_game(root: &Path) -> Res<()> {
+    let jars = fs::read_dir(root.join("mods")).map_err(|_| Fail { code: "nofolder", detail: root.display().to_string() })?;
+    for p in jars.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "jar")).take(3) {
+        if matches!(fs::rename(&p, &p), Err(e) if e.raw_os_error() == Some(32)) {
+            return fail("locked", p.display());
+        }
+    }
+    Ok(())
+}
+
+pub fn presets(root: &Path, pack: &Pack) -> Vec<PresetState> {
+    let text = fs::read_to_string(root.join("options.txt")).unwrap_or_default();
+    pack.presets
+        .iter()
+        .map(|p| PresetState {
+            id: p.id.clone(),
+            applied: p.options.iter().all(|(k, v)| option(&text, k) == Some(v)) && p.files.iter().all(|f| hash(&root.join(&f.path)).is_ok_and(|h| h == f.sha512)),
+            backup: before_path(root, &p.id).is_file(),
+        })
+        .collect()
+}
+
+pub fn apply_preset(root: &Path, p: &Preset, agent: &ureq::Agent) -> Res<()> {
+    closed_game(root)?;
+    let options = root.join("options.txt");
+    let text = match fs::read_to_string(&options) {
+        Ok(t) => t,
+        Err(_) if p.options.is_empty() => String::new(),
+        Err(_) => return fail("nooptions", options.display()),
+    };
+    // Nejdřív stáhnout všechno, teprve potom sahat na soubory hráče.
+    let temp = root.join(WORK).join("stahuji-nastaveni");
+    fs::create_dir_all(root.join(WORK)).map_err(disk)?;
+    let mut bodies = Vec::new();
+    for f in &p.files {
+        download(agent, f.url.as_deref().unwrap_or(""), &temp, f, &AtomicBool::new(false), &|_| {})?;
+        bodies.push(fs::read_to_string(&temp).map_err(disk)?);
+    }
+    let _ = fs::remove_file(&temp);
+    let saved = before_path(root, &p.id);
+    // Druhé použití nesmí přepsat původní zálohu.
+    if !saved.is_file() {
+        let mut b = Before::default();
+        for f in &p.files {
+            let at = root.join(&f.path);
+            b.files.insert(f.path.clone(), if at.exists() { Some(fs::read_to_string(&at).map_err(disk)?) } else { None });
+        }
+        b.options = p.options.keys().map(|k| (k.clone(), option(&text, k).map(Into::into))).collect();
+        write_whole(&saved, &serde_json::to_string(&b).unwrap_or_default())?;
+    }
+    for (f, body) in p.files.iter().zip(&bodies) {
+        write_whole(&root.join(&f.path), body)?;
+    }
+    if !p.options.is_empty() {
+        write_whole(&options, &with_options(&text, &p.options.iter().map(|(k, v)| (k.clone(), Some(v.clone()))).collect()))?;
+    }
+    Ok(())
+}
+
+pub fn restore_preset(root: &Path, p: &Preset) -> Res<()> {
+    closed_game(root)?;
+    let saved = before_path(root, &p.id);
+    let b: Before = serde_json::from_str(&fs::read_to_string(&saved).map_err(disk)?).or_else(|e| fail("disk", e))?;
+    // Jen cesty z téhle sady, i kdyby někdo zálohu upravil.
+    for f in &p.files {
+        match b.files.get(&f.path) {
+            Some(Some(body)) => write_whole(&root.join(&f.path), body)?,
+            Some(None) => { let _ = fs::remove_file(root.join(&f.path)); }
+            None => {}
+        }
+    }
+    if !b.options.is_empty() {
+        let at = root.join("options.txt");
+        write_whole(&at, &with_options(&fs::read_to_string(&at).map_err(disk)?, &b.options))?;
+    }
+    fs::remove_file(&saved).map_err(disk)
 }
 
 #[derive(Clone, Serialize)]

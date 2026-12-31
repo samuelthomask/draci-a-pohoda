@@ -44,7 +44,7 @@ fn item(base: &str, id: &str, path: &str, body: &str) -> Item {
     Item { id: id.into(), name: id.into(), path: path.into(), size: body.len() as u64, sha512: sha(body.as_bytes()), url: Some(format!("{base}{body}")), ..Default::default() }
 }
 fn pack(items: Vec<Item>) -> Pack {
-    Pack { format: 1, name: "t".into(), version: "2".into(), minecraft: "".into(), forge: "".into(), app: App { version: "1".into(), url: "".into() }, history: vec![], items, configs: vec![], removed: vec![] }
+    Pack { format: 1, name: "t".into(), version: "2".into(), minecraft: "".into(), forge: "".into(), app: App { version: "1".into(), url: "".into() }, history: vec![], items, configs: vec![], presets: vec![], removed: vec![] }
 }
 fn run(d: &Dir, p: &Pack) -> Res<Vec<Step>> {
     update(&d.0, p, &agent().unwrap(), None, &AtomicBool::new(false), &|_| {})
@@ -145,4 +145,62 @@ fn different_modpack_is_not_touched() {
     d.put("mods/a.jar", "a");
     let p = pack(vec![item(HOSTS[0], "a", "mods/a.jar", "a"), item(HOSTS[0], "b", "mods/b.jar", "b")]);
     assert_eq!(plan(&d.0, &p, None).unwrap_err().code, "otherpack");
+}
+
+#[test]
+fn preset_applies_and_gives_back_the_original() {
+    let (d, u) = (Dir::new("preset"), server());
+    let original = "version:3465\r\nkey_key.jump:key.keyboard.space\r\nfov:0.7\r\n";
+    d.put("options.txt", original);
+    d.put("config/ma.json", "moje");
+    let p = Preset {
+        id: "zkouska".into(),
+        files: vec![item(&u, "a", "config/ma.json", "nove"), item(&u, "b", "config/x/nema.json", "nove2")],
+        options: [("key_key.jump".to_string(), "key.keyboard.j".to_string()), ("key_key.mod".into(), "key.keyboard.k".into())].into(),
+        ..Default::default()
+    };
+    let mut all = pack(vec![]);
+    all.presets = vec![p.clone()];
+    let state = || { let s = &presets(&d.0, &all)[0]; (s.applied, s.backup) };
+    assert_eq!(state(), (false, false));
+    apply_preset(&d.0, &p, &agent().unwrap()).unwrap();
+    assert_eq!(state(), (true, true));
+    assert_eq!(d.read("options.txt").unwrap(), "version:3465\r\nkey_key.jump:key.keyboard.j\r\nfov:0.7\r\nkey_key.mod:key.keyboard.k\r\n");
+    apply_preset(&d.0, &p, &agent().unwrap()).unwrap();
+    restore_preset(&d.0, &p).unwrap();
+    assert_eq!((d.read("options.txt").as_deref(), d.read("config/ma.json").as_deref(), d.read("config/x/nema.json")), (Some(original), Some("moje"), None));
+    assert_eq!(state(), (false, false));
+}
+
+#[test]
+fn preset_needs_options_and_safe_paths() {
+    let d = Dir::new("preset2");
+    let mut p = Preset { id: "a".into(), options: [("fov".to_string(), "1".to_string())].into(), ..Default::default() };
+    assert_eq!(apply_preset(&d.0, &p, &agent().unwrap()).unwrap_err().code, "nooptions");
+    let refused = |p: &Preset| { let mut all = pack(vec![]); all.presets = vec![p.clone()]; parse(&serde_json::to_string(&all).unwrap(), None).is_err() };
+    assert!(!refused(&p));
+    p.options.insert("a".into(), "1\nlang:x".into());
+    assert!(refused(&p));
+    p.options.clear();
+    p.files = vec![item(HOSTS[0], "x", "mods/x.jar", "x")];
+    assert!(refused(&p));
+    p.files.clear();
+    p.id = "../x".into();
+    assert!(refused(&p));
+}
+
+#[cfg(windows)]
+#[test]
+fn preset_waits_for_closed_game() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let d = Dir::new("preset3");
+    d.put("mods/a.jar", "a");
+    d.put("options.txt", "fov:0\n");
+    let p = Preset { id: "a".into(), options: [("fov".to_string(), "1".to_string())].into(), ..Default::default() };
+    // Java otevírá jary pro sdílené čtení i zápis, ale ne pro přejmenování.
+    let held = fs::OpenOptions::new().read(true).share_mode(3).open(d.0.join("mods/a.jar")).unwrap();
+    assert_eq!(apply_preset(&d.0, &p, &agent().unwrap()).unwrap_err().code, "locked");
+    drop(held);
+    apply_preset(&d.0, &p, &agent().unwrap()).unwrap();
+    assert_eq!(d.read("options.txt").as_deref(), Some("fov:1\n"));
 }

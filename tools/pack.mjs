@@ -69,9 +69,11 @@ const configs = !fs.existsSync(cfg) ? [] : fs.readdirSync(cfg, { recursive: true
   const p = 'config/' + f.replaceAll('\\', '/'), b = fs.readFileSync(path.join(cfg, f)), h = sha512(b), o = old?.configs.find(c => c.path === p);
   return { id: p, name: p.split('/').pop(), path: p, size: b.length, sha512: h, url: REPO + 'files/' + p.split('/').map(encodeURIComponent).join('/'), old: [...new Set([baseline[p], ...(o?.old ?? []), o?.sha512])].filter(x => x && x !== h) };
 });
+// Sady pro záložku Nastavení, vyrábí je tools/nastaveni.mjs.
+const presets = JSON.parse(fs.readFileSync('pack/nastaveni/sady.json')).map(s => ({ ...s, files: (s.files ?? []).map(f => { const b = fs.readFileSync('pack/nastaveni/config/' + f); return { id: f, name: f, path: 'config/' + f, size: b.length, sha512: sha512(b), url: REPO + 'nastaveni/config/' + f }; }) }));
 items.sort((a, b) => a.path.split('/')[0].localeCompare(b.path.split('/')[0]) || a.name.localeCompare(b.name));
 const notes = notesFile ? JSON.parse(fs.readFileSync(notesFile)) : { cs: [], en: [] };
 const history = [{ version, date: new Date().toISOString().slice(0, 10), ...notes }, ...(old?.history ?? []).filter(h => h.version !== version)];
 fs.writeFileSync(OUT, JSON.stringify({ format: 1, name: 'Draci a pohoda', version, minecraft: index.dependencies.minecraft, forge: index.dependencies.forge,
-  app: old?.app ?? { version: '1.0.0', url: 'https://github.com/samuelthomask/draci-a-pohoda/releases/latest' }, history, items, configs, removed: [...removed] }, null, 1));
+  app: { version: JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json')).version, url: 'https://github.com/samuelthomask/draci-a-pohoda/releases/latest' }, history, items, configs, presets, removed: [...removed] }, null, 1));
 console.log(`${version}: ${items.length} souborů, bez odkazu ${items.filter(i => !i.url).length}, odebrané ${removed.size}`);

@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
 
-use engine::{Fail, Found, Pack, Res, Step};
+use engine::{Fail, Found, Pack, Preset, PresetState, Res, Step};
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
@@ -92,7 +92,7 @@ fn update(app: tauri::AppHandle, s: State<Shared>, folder: String) -> Res<Vec<St
     let last = Mutex::new(Instant::now() - Duration::from_secs(1));
     let report = |p: engine::Progress| {
         let mut last = last.lock().unwrap();
-        if p.files == p.count || last.elapsed() > Duration::from_millis(60) {
+        if p.ready.is_some() || last.elapsed() > Duration::from_millis(60) {
             *last = Instant::now();
             let _ = app.emit("progress", p);
         }
@@ -100,6 +100,37 @@ fn update(app: tauri::AppHandle, s: State<Shared>, folder: String) -> Res<Vec<St
     let result = pack(&s).and_then(|p| engine::update(Path::new(&folder), &p, &engine::agent()?, app.path().download_dir().ok().as_deref(), &s.stop, &report));
     s.busy.store(false, Relaxed);
     result
+}
+
+#[tauri::command(async)]
+fn presets(s: State<Shared>, folder: String) -> Res<Vec<PresetState>> {
+    Ok(engine::presets(Path::new(&folder), &pack(&s)?))
+}
+
+fn with_preset(s: &Shared, id: &str, work: impl FnOnce(&Preset) -> Res<()>) -> Res<()> {
+    let pack = pack(s)?;
+    let preset = pack.presets.iter().find(|p| p.id == id).ok_or(Fail { code: "pack", detail: id.into() })?;
+    if s.busy.swap(true, Relaxed) {
+        return Err(Fail { code: "busy", detail: String::new() });
+    }
+    let result = work(preset);
+    s.busy.store(false, Relaxed);
+    result
+}
+
+#[tauri::command(async)]
+fn preset_apply(s: State<Shared>, folder: String, id: String) -> Res<()> {
+    with_preset(&s, &id, |p| engine::apply_preset(Path::new(&folder), p, &engine::agent()?))
+}
+
+#[tauri::command(async)]
+fn preset_restore(s: State<Shared>, folder: String, id: String) -> Res<()> {
+    with_preset(&s, &id, |p| engine::restore_preset(Path::new(&folder), p))
+}
+
+#[tauri::command]
+fn version(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
 }
 
 #[tauri::command]
@@ -178,7 +209,7 @@ fn main() {
             app.manage(Shared { file, pack: Mutex::new(None), stop: AtomicBool::new(false), busy: AtomicBool::new(false) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load, save, fetch, find, pick, check, update, stop, open, setup_info, setup_pick, setup_run, setup_launch])
+        .invoke_handler(tauri::generate_handler![load, save, fetch, find, pick, check, update, presets, preset_apply, preset_restore, version, stop, open, setup_info, setup_pick, setup_run, setup_launch])
         .run(tauri::generate_context!())
         .expect("okno se nepodařilo otevřít");
 }

@@ -15,6 +15,8 @@ Instalátor není podepsaný, Windows proto může varovat před neznámým vyda
 3. `node tools/pack.mjs <složka> <verze> zmeny.json`
 4. Nahraj složku `pack` na GitHub. Hráčům okno vyskočí při dalším spuštění.
 
+Sady v záložce Nastavení vezmeš ze své hry: `node tools/nastaveni.mjs <složka hry>`, potom znovu krok 3.
+
 Upravené nastavení patří do `pack/files/config`. Kdo si soubor sám změnil, tomu zůstane jeho.
 Updater stahuje mody přímo z Modrinthu a CurseForge. Mod, který je jen na CurseForge, dostane číslo souboru do `tools/curseforge.json`. Bez něj ho hráč stahuje ručně.
 

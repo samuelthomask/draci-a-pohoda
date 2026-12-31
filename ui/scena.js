@@ -1,7 +1,9 @@
 // Krčma v noci. Každý bod má barvu a sklon, světlo lucerny se počítá znovu pro každý snímek.
 export const W = 104, H = 232;
 const N = W * H;
-const albedo = new Uint8Array(N * 3), nx = new Float32Array(N), ny = new Float32Array(N), glow = new Float32Array(N);
+const albedo = new Uint8Array(N * 3), nx = new Float32Array(N), ny = new Float32Array(N);
+const drak = { albedo: new Uint8Array(N * 3), nx: new Float32Array(N), ny: new Float32Array(N), on: new Uint8Array(N) };
+let layer = null;
 const FLOOR = 184, HOOK = [52, 12], CHAIN = 82;
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
 const rand = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5; return s - Math.floor(s); };
@@ -9,7 +11,7 @@ const rand = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5; re
 function put(x, y, c, a = 0, b = 0) {
   x |= 0; y |= 0;
   if (x < 0 || y < 0 || x >= W || y >= H) return;
-  const i = y * W + x; albedo.set(c, i * 3); nx[i] = a; ny[i] = b;
+  const i = y * W + x, l = layer ?? { albedo, nx, ny }; l.albedo.set(c, i * 3); l.nx[i] = a; l.ny[i] = b; if (layer) layer.on[i] = 1;
 }
 function blob(cx, cy, rx, ry, color, turn = 0) {
   const c = hex(color), s = Math.sin(turn), k = Math.cos(turn), r = Math.max(rx, ry);
@@ -42,6 +44,7 @@ function build() {
   for (let y = 127; y < 139; y++) for (let x = 86; x < 96; x++) put(x, y, hex(y < 130 ? '#efe3c4' : '#a9773f'), (x - 91) / 5, 0);
   for (let y = 130; y < 137; y++) { put(97, y, hex('#a9773f')); if (y === 130 || y === 136) put(96, y, hex('#a9773f')); }
 
+  layer = drak;
   const S = '#39435a', D = '#2c3549';
   // Ocas s jednou červenou ploutví, tělo, složená křídla.
   for (let i = 0; i <= 40; i++) { const t = i / 40; blob(70 + Math.sin(t * 2.6) * 22, 200 + t * 20, 8 - t * 5, 7 - t * 4, D); }
@@ -54,6 +57,7 @@ function build() {
   put(35, 209, hex('#141a26')); put(43, 209, hex('#141a26'));
   for (let x = 30; x < 49; x++) put(x, 214 + (Math.abs(x - 39) < 6 ? 1 : 0), hex('#232a3a'));
   blob(20, 217, 9, 4.5, S); blob(58, 217, 9, 4.5, S);
+  layer = null;
 }
 build();
 
@@ -62,18 +66,24 @@ const LANTERN = [
   '..kiggffffffggik.', '..kiggfFFFFfggik.', '..kiggfFWWFfggik.', '..kiggfFWWFfggik.', '..kiggfFWWFfggik.', '..kiggfFWWFfggik.', '..kiggfFFFFfggik.', '..kigggffffgggik.', '..kiggggggggggik.', '..kkkkkkkkkkkkkk.', '....kiiiiiiiik...', '.....kkkkkkkk....'];
 const PAL = { k: hex('#3a3f45'), i: hex('#6a7178') };
 
-/** state: light 0–1 jak hoří lucerna, eyes 0–1 otevření očí, look [-1..1, -1..1], t v sekundách. */
-export function render(out, { t, light, eyes, look }) {
-  const swing = Math.sin(t * 1.15) * .13, lx = HOOK[0] + Math.sin(swing) * CHAIN, ly = HOOK[1] + Math.cos(swing) * CHAIN + 9;
+export const lamp = swing => [HOOK[0] + Math.sin(swing) * CHAIN, HOOK[1] + Math.cos(swing) * CHAIN + 9];
+const Z = ['####', '..#.', '.#..', '####'];
+
+/** light 0–1 jak hoří lucerna, eyes 0–1 otevření očí, look [-1..1, -1..1], t v sekundách, swing úhel lucerny, breath 0–1 nádech, sparks jiskry [x, y, síla], sleep 0–1 spánek. */
+export function render(out, { t, light, eyes, look, swing = .1, breath = 0, sparks = [], sleep = 0 }) {
+  const lx = HOOK[0] + Math.sin(swing) * CHAIN, ly = HOOK[1] + Math.cos(swing) * CHAIN + 9;
   const flick = 1 + Math.sin(t * 9.1) * .035 + Math.sin(t * 23.7) * .025, reach = (30 + light * 165) * flick, power = light * 1.32 * flick;
   for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
+    // Nádech natáhne draka od podlahy nahoru.
+    const sy = y < 168 ? -1 : Math.round(224 - (224 - y) / (1 + breath * .05)), s = sy < 0 || y > 223 ? i : sy * W + x;
+    const D = (sy >= 0 && drak.on[s]) ? drak : null, A = D?.albedo ?? albedo, k = D ? s : i;
     const dx = lx - x, dy = ly - y, d = Math.hypot(dx, dy) || 1, z = 24, len = Math.hypot(d, z);
-    const facing = Math.max(0, (nx[i] * dx + ny[i] * dy + .62 * z) / len + .28);
+    const facing = Math.max(0, ((D?.nx ?? nx)[k] * dx + (D?.ny ?? ny)[k] * dy + .62 * z) / len + .28);
     let l = power * facing * Math.max(0, 1 - d / reach) ** 1.25;
     // Stupňované světlo s jemným rozptylem drží vzhled z kostiček.
     l = Math.floor(l * 9 + ((x + y * 2) % 4) / 4) / 9;
-    const o = i * 4, a = i * 3;
-    out[o] = albedo[a] * (.13 + l * 1.45); out[o + 1] = albedo[a + 1] * (.2 + l * 1.16); out[o + 2] = albedo[a + 2] * (.27 + l * .8); out[o + 3] = 255;
+    const o = i * 4, a = k * 3;
+    out[o] = A[a] * (.13 + l * 1.45); out[o + 1] = A[a + 1] * (.2 + l * 1.16); out[o + 2] = A[a + 2] * (.27 + l * .8); out[o + 3] = 255;
   }
   const px = (x, y, r, g, b) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return; const o = (y * W + x) * 4; out[o] = r; out[o + 1] = g; out[o + 2] = b; };
   for (let k = 0; k < CHAIN; k++) { const c = k % 3 ? 74 : 40; px(HOOK[0] + Math.sin(swing) * k, HOOK[1] + Math.cos(swing) * k, c, c + 5, c + 9); }
@@ -85,17 +95,26 @@ export function render(out, { t, light, eyes, look }) {
     const heat = { g: .35, f: .62, F: .85, W: 1 }[ch] * f;
     px(x, y, 60 + heat * 215, 38 + heat * heat * 205, 28 + heat ** 3 * 150);
   }));
+  const ey = 203 - Math.round(breath * 1.05);
   for (const [ex, side] of [[29, -1], [49, 1]]) {
     const open = Math.round(eyes * 4);
     for (let v = -4; v <= 4; v++) for (let u = -4; u <= 4; u++) {
       if (u * u / 18 + v * v / 17 > 1) continue;
       const lid = Math.abs(v + side * u * -.12) > open;
-      if (lid) { if (open === 0 && v === 1) px(ex + u, 203, 18, 23, 34); continue; }
+      if (lid) { if (open === 0 && v === 1) px(ex + u, ey, 18, 23, 34); continue; }
       const pu = u - Math.round(look[0] * 1.6), pv = v - Math.round(look[1] * 1.2), slit = light > .6 ? 0 : 1;
-      if (Math.abs(pu) <= slit && Math.abs(pv) <= 3) px(ex + u, 203 + v, 12, 18, 16);
-      else if (pu === -2 && pv === -2) px(ex + u, 203 + v, 240, 255, 214);
-      else { const s = 1 - (v + 4) / 16; px(ex + u, 203 + v, 158 * s, 216 * s, 66 * s); }
+      if (Math.abs(pu) <= slit && Math.abs(pv) <= 3) px(ex + u, ey + v, 12, 18, 16);
+      else if (pu === -2 && pv === -2) px(ex + u, ey + v, 240, 255, 214);
+      else { const s = 1 - (v + 4) / 16; px(ex + u, ey + v, 158 * s, 216 * s, 66 * s); }
     }
+  }
+  for (const [x, y, p] of sparks) {
+    const X = Math.round(x), Y = Math.round(y); if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+    const o = (Y * W + X) * 4; out[o] += 255 * p; out[o + 1] += 150 * p; out[o + 2] += 50 * p;
+  }
+  if (sleep > .5) for (let n = 0; n < 3; n++) {
+    const f = (t * .28 + n / 3) % 1, zx = 58 + f * 16 + Math.sin(f * 7 + n) * 2, zy = 184 - f * 34, a = Math.sin(f * Math.PI) * sleep;
+    Z.forEach((r, v) => [...r].forEach((c, u) => { const X = Math.round(zx) + u, Y = Math.round(zy) + v; if (c === '#' && X < W) { const o = (Y * W + X) * 4; for (let q = 0; q < 3; q++) out[o + q] += ([243, 234, 211][q] - out[o + q]) * a * .8; } }));
   }
   return out;
 }
