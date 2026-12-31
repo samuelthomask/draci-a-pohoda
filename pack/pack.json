@@ -1,7 +1,7 @@
 {
  "format": 1,
  "name": "Draci a pohoda",
- "version": "1.2.11",
+ "version": "1.2.12",
  "minecraft": "1.20.1",
  "forge": "47.4.28",
  "app": {
@@ -9,6 +9,18 @@
   "url": "https://github.com/samuelthomask/draci-a-pohoda/releases/latest"
  },
  "history": [
+  {
+   "version": "1.2.12",
+   "date": "2026-12-31",
+   "cs": [
+    "Nový mod Potion of Infestation: lektvar, po kterém z nakaženého moba při zranění lezou silverfishky.",
+    "Uvaříš ho z Awkward Potion a obyčejného kamene, redstone ho prodlouží."
+   ],
+   "en": [
+    "New mod Potion of Infestation: silverfish crawl out of an infested mob when it gets hurt.",
+    "Brew it from an Awkward Potion and plain stone, redstone makes it last longer."
+   ]
+  },
   {
    "version": "1.2.11",
    "date": "2026-12-31",
@@ -2036,6 +2048,16 @@
    "name": "Polymorph",
    "icon": "https://cdn.modrinth.com/data/tagwiZkJ/ed244c5829bde539763c7fffb55cb3194a349d66.png",
    "page": "https://modrinth.com/project/polymorph"
+  },
+  {
+   "id": "sMpmSI3t",
+   "path": "mods/infestationbackport-forge-1.20.1-1.0.1.jar",
+   "size": 17621,
+   "sha512": "f1c367827cf36d07fb151f678cd7066821dffcccfd4efe3acd5a7459f6163d8514a2f3816095a6939fa5aa0490ec9f7ca218b223d54456a1d914612894451fb9",
+   "url": "https://cdn.modrinth.com/data/sMpmSI3t/versions/hWIBhwAG/infestationbackport-forge-1.20.1-1.0.1.jar",
+   "name": "Potion of Infestation Backport",
+   "icon": "https://cdn.modrinth.com/data/sMpmSI3t/cbe4e2aeb35984ae3bc74e21937ce83d71bc45b7.png",
+   "page": "https://modrinth.com/project/potion-of-infestation-backport"
   },
   {
    "id": "8aoMKplv",
