@@ -4,7 +4,7 @@ import { render, lamp, W, H } from './scena.js';
 const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-let set = {}, lang = 'cs', pack = null, steps = [], sets = [], setBusy = null, tab = 'zmeny', mode = 'loading', prog = null, finished = false, found = [], error = null, setup = null, group = 'mods', appNew = false;
+let set = {}, lang = 'cs', pack = null, steps = [], sets = [], setBusy = null, tab = 'zmeny', mode = 'loading', prog = null, finished = false, found = [], error = null, setup = null, group = 'mods', appNew = false, kind = null, launchers = [], here = new Set(), playing = false;
 const T = () => texts[lang];
 
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
@@ -38,7 +38,7 @@ function slide(box) {
 }
 const slideAll = () => ['nav', '#druhy', '.jazyk'].forEach(s => slide($(s)));
 /** Celé stránky se prolnou, drak vedle běží dál. */
-const view = m => m.startsWith('setup') ? m === 'setupDone' ? 'hotovo' : 'instalace' : m === 'choose' ? 'vyber' : ['loading', 'checking', 'offline'].includes(m) ? 'cekani' : 'obsah';
+const view = m => m.startsWith('setup') ? m === 'setupDone' ? 'hotovo' : 'instalace' : m === 'choose' ? 'vyber' : m === 'waiting' ? 'cekej' : ['loading', 'checking', 'offline'].includes(m) ? 'cekani' : 'obsah';
 async function go(next) {
   const change = view(next) !== view(mode); mode = next;
   if (!change || calm.matches || document.hidden || !document.startViewTransition) return draw();
@@ -86,7 +86,7 @@ function setRow(p) {
 let lastKey = '', lastTab = 0;
 function panel() {
   const t = T(), icons = Object.fromEntries(pack.items.map(i => [i.id, i.icon])), box = $('#panel');
-  const order = ['zmeny', 'mody', 'nastaveni', 'novinky'].indexOf(tab) * 10 + (tab === 'mody' ? GROUPS.indexOf(group) : 0), key = [tab, group, steps.length, finished].join();
+  const order = ['zmeny', 'mody', 'nastaveni', 'novinky'].indexOf(tab) * 10 + (tab === 'mody' ? GROUPS.indexOf(group) : 0), key = [tab, group, steps.length, finished, mode === 'working'].join();
   const show = nodes => {
     const top = box.scrollTop; box.replaceChildren(...nodes);
     if (key !== lastKey) { box.scrollTop = 0; arrive(nodes, Math.sign(order - lastTab)); } else box.scrollTop = top;
@@ -98,10 +98,12 @@ function panel() {
     const q = $('#hledat').value.toLowerCase(), list = pack.items.filter(i => kindOf(i.path) === group && (i.name + i.path).toLowerCase().includes(q));
     return show(list.length ? list.map(i => row(i.name, file(i.path), i.icon, '', i.page ? link(t.page, i.page) : null)) : [el('p', { className: 'prazdno', textContent: t.nothing })]);
   }
-  if (!steps.length) return show([el('div', { className: 'prazdno' }, el('h2', { textContent: finished ? t.doneTitle : t.emptyTitle }), el('p', { textContent: t.emptyText }))]);
+  if (!steps.length && mode === 'working') return show([el('div', { className: 'prazdno' }, el('h2', { textContent: t.prepTitle }), el('p', { textContent: t.prepText }))]);
+  if (!steps.length) return show([el('div', { className: 'prazdno' }, el('h2', { textContent: finished ? t.doneTitle : t.emptyTitle }), el('p', { textContent: t.emptyText }), finished && kind === 'modrinth' ? el('p', { textContent: t.memory }) : null)]);
   const word = { add: t.add, update: t.upd, remove: t.remove, config: t.config }, manual = steps.filter(s => s.kind === 'manual');
+  const side = s => here.has(s.id) ? tick() : s.kind === 'manual' ? link(t.openPage, s.page) : el('em', { textContent: word[s.kind] });
   const line = s => row(s.name, file(s.kind === 'remove' ? s.from[0] : s.path) + (s.kind === 'update' && file(s.from[0]) !== file(s.path) ? `, ${t.was} ${file(s.from[0])}` : ''), icons[s.id], s.kind,
-    s.kind === 'manual' ? link(t.openPage, s.page) : el('em', { textContent: word[s.kind] }), s.path);
+    side(s), s.path);
   show([...(manual.length ? [el('div', { className: 'prazdno', style: 'padding:14px 0' }, el('h2', { textContent: t.onlyManualTitle(manual.length) }), el('p', { textContent: t.manualText }))] : []), ...manual.map(line), ...grouped(doable(), line)]);
 }
 
@@ -126,33 +128,68 @@ function draw() {
   $$('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
   $('#hledat').placeholder = $('#hledat').ariaLabel = t.search;
   $('#instalace').hidden = !setup; if (setup) drawSetup();
-  $('#vyber').hidden = v !== 'vyber'; $('#obsah').hidden = v !== 'obsah'; $('footer').hidden = !!setup || v === 'vyber';
+  $('#vyber').hidden = v !== 'vyber'; $('#cekej').hidden = v !== 'cekej'; $('#obsah').hidden = v !== 'obsah'; $('footer').hidden = !!setup || ['vyber', 'cekej'].includes(v);
   $('#nova').hidden = !appNew || v !== 'obsah';
-  if (!work || !prog) say($('#stav'), { loading: t.loading, checking: t.checking, choose: t.choose, offline: t.offlineShort, working: t.loading, ready: n ? t.ready(pack?.version) : steps.length ? '' : t.current(pack?.version) }[mode] ?? t.setupStatus);
+  if (!work || !prog) say($('#stav'), { loading: t.loading, checking: t.checking, choose: t.choose, waiting: 'Modrinth App', offline: t.offlineShort, working: steps.length ? t.loading : t.prepTitle, ready: n ? t.ready(pack?.version) : steps.length ? '' : t.current(pack?.version) }[mode] ?? t.setupStatus);
   const hid = $('#chyba').hidden; $('#chyba').hidden = !error;
   if (error) { $('#chyba').textContent = `${t.err[error.code] ?? error} ${['hash', 'restore', 'disk'].includes(error.code) ? error.detail : ''}`; if (hid && !calm.matches) $('#chyba').animate([{ opacity: 0, transform: 'translateX(-14px)' }, { transform: 'translateX(5px)', offset: .55 }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
   const act = $('#akce');
-  act.textContent = work ? t.stop : n && mode === 'ready' ? t.update : steps.length || mode === 'offline' ? t.again : mode === 'ready' ? t.upToDate : t.checking;
-  act.disabled = ['loading', 'checking'].includes(mode) || (work && !!prog && prog.files === prog.count) || (mode === 'ready' && !steps.length) || !!setBusy;
+  act.textContent = work ? t.stop : n && mode === 'ready' ? t.update : steps.length || mode === 'offline' ? t.again : mode === 'ready' ? playing ? t.playing : kind ? t.play : t.upToDate : t.checking;
+  act.disabled = ['loading', 'checking'].includes(mode) || (work && !!prog && prog.files === prog.count) || (mode === 'ready' && !steps.length && (!kind || playing)) || !!setBusy;
   $('#zmenit').hidden = work; $('#slozka').textContent = $('#slozka').title = set.folder ?? '';
   $('#prubeh').classList.toggle('jede', work);
   $('#pocet').textContent = steps.length || '';
   $$('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab)); $('#hledat').hidden = $('#druhy').hidden = tab !== 'mody';
   if (v === 'vyber') $('#nalezene').replaceChildren(...(found.length ? found.map(f => el('li', {}, el('button', { onclick: () => use(f.path) }, el('strong', { textContent: f.name }), el('small', { textContent: `${f.launcher}, ${t.modsHere(f.mods)}` }), el('small', { textContent: f.path })))) : [el('li', { textContent: t.noneFound })]));
+  if (v === 'vyber') {
+    $('#novy').classList.toggle('prvni', !found.length); $('#novy-text').textContent = launchers.length ? t.newText : t.noLauncher;
+    $('#launchery').replaceChildren(...(launchers.length ? launchers.map(k => el('li', {}, el('button', { onclick: () => install(k) }, el('strong', { textContent: t.launcher[k][0] }), el('small', { textContent: t.launcher[k][1] })))) : [el('li', {}, link('Modrinth App', 'https://modrinth.com/app'))]));
+  }
   if (v === 'obsah') { groupBar(); panel(); }
   slideAll();
 }
 
 /* ---------- děj ---------- */
 async function choose() {
-  error = null; found = await invoke('find').catch(() => []);
-  await go('choose'); arrive([...$('#nalezene').children]);
+  error = null; [found, launchers] = await Promise.all(['find', 'launchers'].map(c => invoke(c).catch(() => [])));
+  await go('choose'); arrive([...$('#nalezene').children, ...$('#launchery').children]);
 }
 async function use(folder) { set.folder = folder; await save(); await check(); }
 
+/** Instalace od nuly: instance v launcheru, pak se stáhne všechno jako při aktualizaci. */
+async function install(k) {
+  prog = null; shown.done = shown.bar = 0; error = null; tab = 'zmeny'; steps = []; await go('working');
+  try {
+    let folder = await invoke('create', { kind: k });
+    if (!folder) {
+      await go('waiting');
+      while (mode === 'waiting' && !(folder = await invoke('modrinth_new'))) await new Promise(r => setTimeout(r, 1000));
+      if (mode !== 'waiting') return;
+    }
+    await use(folder);
+  } catch (e) { await choose(); return showError(e); }
+  if (mode === 'ready' && doable().length) await update();
+}
+/** Ručně stahované soubory hlídá samo, a když dorazí všechny, dokončí instalaci. */
+setInterval(async () => {
+  const manual = steps.filter(s => s.kind === 'manual');
+  if (mode !== 'ready' || !manual.length) return;
+  const ids = await invoke('arrived', { folder: set.folder }).catch(() => []);
+  if (mode !== 'ready' || ids.length === here.size) return;
+  here = new Set(ids); burst(10);
+  if (doable().length || !manual.every(s => here.has(s.id))) return draw();
+  await check(); if (mode === 'ready' && doable().length) await update();
+}, 2000);
+async function play() {
+  error = null; playing = true; draw();
+  try { await invoke('play', { folder: set.folder }); burst(30); if (kind === 'vanilla') say($('#stav'), T().playVanilla); await new Promise(r => setTimeout(r, 6000)); } catch (e) { error = e; }
+  playing = false; draw();
+}
+
 async function check() {
+  here = new Set();
   error = null; if (mode !== 'working') await go('checking');
-  try { steps = await invoke('check', { folder: set.folder }); sets = await invoke('presets', { folder: set.folder }).catch(() => []); await go('ready'); }
+  try { steps = await invoke('check', { folder: set.folder }); sets = await invoke('presets', { folder: set.folder }).catch(() => []); kind = await invoke('launcher', { folder: set.folder }).catch(() => null); await go('ready'); }
   catch (e) { steps = []; if (['nofolder', 'otherpack'].includes(e.code)) await choose(); showError(e); }
 }
 
@@ -176,7 +213,7 @@ $('#okno').addEventListener('close', () => { if ($('#okno').returnValue === 'ano
 
 async function update() {
   prog = null; shown.done = shown.bar = 0; error = null; tab = 'zmeny'; await go('working');
-  try { await invoke('update', { folder: set.folder }); finished = true; set.seen = pack.version; await save(); await until(() => shown.bar > .995); burst(46); await check(); }
+  try { await invoke('base', { folder: set.folder }); await invoke('update', { folder: set.folder }); finished = true; set.seen = pack.version; await save(); await until(() => shown.bar > .995); burst(46); await check(); }
   catch (e) { await check(); showError(e); }
 }
 const until = async (ok, ms = 1200) => { for (const t = Date.now(); !ok() && Date.now() - t < ms;) await new Promise(r => setTimeout(r, 40)); };
@@ -189,10 +226,11 @@ listen('progress', e => {
   $('#akce').disabled = prog.files === prog.count;
 });
 
-$('#akce').onclick = () => mode === 'working' ? invoke('stop') : mode === 'offline' ? start() : doable().length ? update() : check();
+$('#akce').onclick = () => mode === 'working' ? invoke('stop') : mode === 'offline' ? start() : doable().length ? update() : !steps.length && kind ? play() : check();
 $('#zmenit').onclick = choose;
 $('#slozka').onclick = () => invoke('open', { target: set.folder });
 $('#nova button').onclick = () => invoke('open', { target: pack.app.url });
+$('#cekej-zpet').onclick = choose;
 $('#jina').onclick = async () => { try { const f = await invoke('pick'); if (f) await use(f); } catch (e) { showError(e); } };
 $('#hledat').oninput = panel;
 $('#i-zmenit').onclick = async () => { const d = await invoke('setup_pick'); if (d) setup.dir = d; draw(); };
@@ -231,10 +269,10 @@ function frame(ms) {
   const t = ms / 1000, near = (rate) => calm.matches ? 1 : 1 - Math.exp(-dt * rate); last = ms;
   if (mode === 'working' && prog) {
     shown.done += (prog.done - shown.done) * near(9); shown.bar += ((prog.total ? prog.done / prog.total : 1) - shown.bar) * near(9);
-    $('#stav').textContent = prog.files === prog.count && shown.bar > .99 ? T().swapping : T().working(prog.files, prog.count, mb(shown.done), mb(prog.total));
+    $('#stav').textContent = prog.name === 'Forge' && shown.bar > .99 ? T().forge : prog.files === prog.count && shown.bar > .99 ? T().swapping : T().working(prog.files, prog.count, mb(shown.done), mb(prog.total));
   }
   $('#lista').style.transform = `scaleX(${shown.bar})`;
-  const want = { setup: .62, setupBusy: .85, setupDone: 1.05, loading: .3, checking: .4, choose: .62, offline: .02, working: .3 + shown.bar * .8, ready: steps.length ? .6 : 1 }[mode];
+  const want = { setup: .62, setupBusy: .85, setupDone: 1.05, loading: .3, checking: .4, choose: .62, waiting: .75, offline: .02, working: .3 + shown.bar * .8, ready: steps.length ? .6 : 1 }[mode];
   const asleep = mode === 'ready' && finished && !steps.length && t > wake;
   if (t > blink) blink = t + 2.5 + Math.random() * 4;
   now.light += (want - now.light) * near(2.6);

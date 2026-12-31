@@ -44,7 +44,7 @@ fn item(base: &str, id: &str, path: &str, body: &str) -> Item {
     Item { id: id.into(), name: id.into(), path: path.into(), size: body.len() as u64, sha512: sha(body.as_bytes()), url: Some(format!("{base}{body}")), ..Default::default() }
 }
 fn pack(items: Vec<Item>) -> Pack {
-    Pack { format: 1, name: "t".into(), version: "2".into(), minecraft: "".into(), forge: "".into(), app: App { version: "1".into(), url: "".into() }, history: vec![], items, configs: vec![], presets: vec![], removed: vec![] }
+    Pack { format: 1, name: "t".into(), version: "2".into(), minecraft: "".into(), forge: "".into(), app: App { version: "1".into(), url: "".into() }, history: vec![], items, configs: vec![], presets: vec![], fresh: None, removed: vec![] }
 }
 fn run(d: &Dir, p: &Pack) -> Res<Vec<Step>> {
     update(&d.0, p, &agent().unwrap(), None, &AtomicBool::new(false), &|_| {})
@@ -203,4 +203,41 @@ fn preset_waits_for_closed_game() {
     drop(held);
     apply_preset(&d.0, &p, &agent().unwrap()).unwrap();
     assert_eq!(d.read("options.txt").as_deref(), Some("fov:1\n"));
+}
+
+#[test]
+fn rebuilt_zip_loses_only_dropped_files() {
+    // Dva uložené soubory: a\x.txt a b.txt.
+    let entry = |name: &[u8], body: &[u8]| {
+        let mut mid = vec![0u8; 20];
+        mid[12..16].copy_from_slice(&(body.len() as u32).to_le_bytes());
+        mid[16..20].copy_from_slice(&(body.len() as u32).to_le_bytes());
+        (name.to_vec(), mid, body.to_vec())
+    };
+    let build = |list: &[(Vec<u8>, Vec<u8>, Vec<u8>)]| {
+        let (mut out, mut dir) = (Vec::new(), Vec::new());
+        for (name, mid, body) in list {
+            let (at, len) = ((out.len() as u32).to_le_bytes(), (name.len() as u32).to_le_bytes());
+            out.extend([&b"PK\x03\x04\x14\0"[..], mid, &len, name, body].concat());
+            dir.extend([&b"PK\x01\x02\x14\0\x14\0"[..], mid, &len, &[0; 10], &at, name].concat());
+        }
+        let n = (list.len() as u16).to_le_bytes();
+        let tail = [&b"PK\x05\x06\0\0\0\0"[..], &n, &n, &(dir.len() as u32).to_le_bytes(), &(out.len() as u32).to_le_bytes(), &[0; 2]].concat();
+        [out, dir, tail].concat()
+    };
+    let before = build(&[entry(b"a\\x.txt", b"ahoj"), entry(b"b.txt", b"pryc")]);
+    assert_eq!(rebuild(&before, &["b.txt".into()]).unwrap(), build(&[entry(b"a/x.txt", b"ahoj")]));
+    assert!(rebuild(b"tohle neni zip", &[]).is_none());
+    assert!(rebuild(&before[before.len() - 60..], &[]).is_none());
+}
+
+#[test]
+fn every_file_of_the_pack_has_a_source() {
+    let pack = parse(include_str!("../../pack/pack.json"), None).unwrap();
+    for i in &pack.items {
+        assert!(i.url.is_some() || i.make.is_some() || i.page.is_some(), "{}", i.path);
+    }
+    let mut bad = pack.clone();
+    bad.items.iter_mut().find_map(|i| i.make.as_mut()).unwrap().url = "https://example.com/x.zip".into();
+    assert!(parse(&serde_json::to_string(&bad).unwrap(), None).is_err());
 }

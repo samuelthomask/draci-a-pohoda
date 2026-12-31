@@ -15,7 +15,7 @@ use std::{
 
 pub const WORK: &str = ".draci-updater";
 const DIRS: [&str; 6] = ["mods", "resourcepacks", "shaderpacks", "datapacks", "BODGeneticsPacks", "config"];
-const HOSTS: [&str; 3] = ["https://cdn.modrinth.com/", "https://edge.forgecdn.net/", "https://raw.githubusercontent.com/samuelthomask/"];
+const HOSTS: [&str; 5] = ["https://cdn.modrinth.com/", "https://edge.forgecdn.net/", "https://maven.minecraftforge.net/net/minecraftforge/forge/", "https://github.com/adoptium/", "https://raw.githubusercontent.com/samuelthomask/"];
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Fail {
@@ -23,7 +23,7 @@ pub struct Fail {
     pub detail: String,
 }
 pub type Res<T> = Result<T, Fail>;
-fn fail<T>(code: &'static str, detail: impl ToString) -> Res<T> {
+pub fn fail<T>(code: &'static str, detail: impl ToString) -> Res<T> {
     Err(Fail { code, detail: detail.to_string() })
 }
 
@@ -56,6 +56,34 @@ pub struct Item {
     /// Jen nastavení: dřívější podoby z packu. Jiný obsah znamená, že si ho hráč upravil.
     #[serde(default)]
     pub old: Vec<String>,
+    /// Náš soubor vznikne z originálu od autora vyhozením několika souborů.
+    pub make: Option<Make>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Make {
+    pub url: String,
+    pub size: u64,
+    pub sha512: String,
+    pub drop: Vec<String>,
+}
+
+/// Věci pro instalaci od nuly.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Fresh {
+    pub archives: Vec<Archive>,
+    pub starter: Item,
+    pub installer: Item,
+    pub java: Item,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Archive {
+    #[serde(flatten)]
+    pub item: Item,
+    pub strip: String,
+    /// Prázdný seznam znamená celý archiv.
+    pub paths: Vec<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -90,6 +118,7 @@ pub struct Pack {
     pub configs: Vec<Item>,
     #[serde(default)]
     pub presets: Vec<Preset>,
+    pub fresh: Option<Fresh>,
     #[serde(default)]
     pub removed: Vec<String>,
 }
@@ -134,10 +163,16 @@ pub fn parse(json: &str, local: Option<&str>) -> Res<Pack> {
     if pack.format != 1 {
         return fail("newer", pack.format);
     }
-    for i in pack.items.iter().chain(&pack.configs).chain(pack.presets.iter().flat_map(|p| &p.files)) {
-        let url_ok = i.url.as_deref().is_none_or(|u| HOSTS.iter().any(|h| u.starts_with(h)) || local.is_some_and(|l| u.starts_with(l)));
+    let fresh = pack.fresh.iter().flat_map(|f| f.archives.iter().map(|a| &a.item).chain([&f.starter, &f.installer, &f.java]));
+    for i in pack.items.iter().chain(&pack.configs).chain(pack.presets.iter().flat_map(|p| &p.files)).chain(fresh) {
+        let url_ok = i.url.iter().chain(i.make.iter().map(|m| &m.url)).all(|u| HOSTS.iter().any(|h| u.starts_with(h)) || local.is_some_and(|l| u.starts_with(l)));
         if !url_ok || !safe_path(&i.path) || !i.replaces.iter().all(|r| safe_path(r)) {
             return fail("pack", &i.path);
+        }
+    }
+    for a in pack.fresh.iter().flat_map(|f| &f.archives) {
+        if !matches!(a.strip.as_str(), "" | "overrides/") || !a.paths.iter().all(|p| safe_path(p) && !p.contains(['\n', '\r'])) {
+            return fail("pack", &a.item.id);
         }
     }
     for p in &pack.presets {
@@ -211,7 +246,7 @@ pub fn plan(root: &Path, pack: &Pack, downloads: Option<&Path>) -> Res<Vec<Step>
         return fail("otherpack", root.display());
     }
     let has = |p: &str| root.join(p).is_file();
-    let step = |kind, i: &Item, from| Step { kind, id: i.id.clone(), name: i.name.clone(), path: i.path.clone(), from, size: i.size, page: i.page.clone(), disabled: false, local: None };
+    let step = |kind, i: &Item, from| Step { kind, id: i.id.clone(), name: i.name.clone(), path: i.path.clone(), from, size: i.make.as_ref().map_or(i.size, |m| m.size), page: i.page.clone(), disabled: false, local: None };
 
     let mut steps: Vec<Step> = parallel(8, &pack.items, |i| -> Res<Option<Step>> {
         // Vypnutý mod necháme vypnutý, hráč to tak chtěl.
@@ -228,7 +263,7 @@ pub fn plan(root: &Path, pack: &Pack, downloads: Option<&Path>) -> Res<Vec<Step>
         }
         let mut s = step(if from.is_empty() { Kind::Add } else { Kind::Update }, i, from);
         s.disabled = disabled;
-        if i.url.is_none() {
+        if i.url.is_none() && i.make.is_none() {
             // Některé rozbalovací programy pokazí v názvu diakritiku, obsah je ale správný.
             if find_download(root.join(&i.path).parent().unwrap(), i).is_some() {
                 return Ok(None);
@@ -308,6 +343,71 @@ fn download(agent: &ureq::Agent, url: &str, to: &Path, item: &Item, stop: &Atomi
     Ok(())
 }
 
+/// Stáhne soubor na několik pokusů, a když je potřeba, upraví ho.
+pub fn fetch_item(agent: &ureq::Agent, item: &Item, to: &Path, stop: &AtomicBool, tick: &(impl Fn(u64) + Sync)) -> Res<()> {
+    let url = item.make.as_ref().map(|m| &m.url).or(item.url.as_ref()).map_or("", |u| u.as_str());
+    let mut raw = item.clone();
+    if let Some(m) = &item.make {
+        (raw.size, raw.sha512) = (m.size, m.sha512.clone());
+    }
+    let mut r = download(agent, url, to, &raw, stop, tick);
+    for _ in 0..2 {
+        if !matches!(&r, Err(f) if f.code == "download" || f.code == "hash") {
+            break;
+        }
+        r = download(agent, url, to, &raw, stop, tick);
+    }
+    r?;
+    if let Some(m) = &item.make {
+        let made = rebuild(&fs::read(to).map_err(disk)?, &m.drop).ok_or(Fail { code: "hash", detail: item.name.clone() })?;
+        if hex(&Sha512::digest(&made)) != item.sha512 {
+            return fail("hash", &item.name);
+        }
+        fs::write(to, made).map_err(disk)?;
+    }
+    Ok(())
+}
+
+/// Přepíše zip bez vybraných souborů a s normálními lomítky. Dělá přesně totéž co tools/zip.mjs.
+fn rebuild(b: &[u8], drop: &[String]) -> Option<Vec<u8>> {
+    let u16 = |p: usize| Some(u16::from_le_bytes(b.get(p..p + 2)?.try_into().ok()?) as usize);
+    let u32 = |p: usize| Some(u32::from_le_bytes(b.get(p..p + 4)?.try_into().ok()?) as usize);
+    let end = b.windows(4).rposition(|w| w == b"PK\x05\x06")?;
+    let (mut p, mut out, mut dir, mut count) = (u32(end + 16)?, Vec::new(), Vec::new(), 0u16);
+    for _ in 0..u16(end + 10)? {
+        let len = u16(p + 28)?;
+        let name: Vec<u8> = b.get(p + 46..p + 46 + len)?.iter().map(|&c| if c == b'\\' { b'/' } else { c }).collect();
+        if !drop.iter().any(|d| d.as_bytes() == name) {
+            let (local, size) = (u32(p + 42)?, u32(p + 20)?);
+            let from = local + 30 + u16(local + 26)? + u16(local + 28)?;
+            let mut mid = b.get(p + 8..p + 28)?.to_vec();
+            mid[0] &= !8;
+            let at = (out.len() as u32).to_le_bytes();
+            let len = [(len as u16).to_le_bytes(), [0; 2]].concat();
+            for part in [&b"PK\x03\x04\x14\0"[..], &mid, &len, &name, b.get(from..from + size)?] {
+                out.extend_from_slice(part);
+            }
+            for part in [&b"PK\x01\x02\x14\0\x14\0"[..], &mid, &len, &[0; 10], &at, &name] {
+                dir.extend_from_slice(part);
+            }
+            count += 1;
+        }
+        p += 46 + len + u16(p + 30)? + u16(p + 32)?;
+    }
+    let (start, size, n) = (out.len() as u32, dir.len() as u32, count.to_le_bytes());
+    out.extend(dir);
+    for part in [&b"PK\x05\x06\0\0\0\0"[..], &n, &n, &size.to_le_bytes(), &start.to_le_bytes(), &[0; 2]] {
+        out.extend_from_slice(part);
+    }
+    Some(out)
+}
+
+/// Ručně stahované soubory, které už čekají ve Stažených souborech.
+pub fn arrived(root: &Path, pack: &Pack, downloads: &Path) -> Vec<String> {
+    let waiting = pack.items.iter().filter(|i| i.url.is_none() && i.make.is_none() && !root.join(&i.path).is_file() && !root.join(off(&i.path)).is_file());
+    waiting.filter(|i| find_download(downloads, i).is_some()).map(|i| i.id.clone()).collect()
+}
+
 pub fn update(root: &Path, pack: &Pack, agent: &ureq::Agent, downloads: Option<&Path>, stop: &AtomicBool, report: &(impl Fn(Progress) + Sync)) -> Res<Vec<Step>> {
     let steps: Vec<Step> = plan(root, pack, downloads)?.into_iter().filter(|s| s.kind != Kind::Manual).collect();
     let items: HashMap<&str, &Item> = pack.items.iter().chain(&pack.configs).map(|i| (i.path.as_str(), i)).collect();
@@ -328,16 +428,7 @@ pub fn update(root: &Path, pack: &Pack, agent: &ureq::Agent, downloads: Option<&
         let tick = |add: u64| tell(add, None);
         let r = match (&s.local, &item.url) {
             (Some(l), _) => fs::copy(l, &to).map(&tick).map_err(disk),
-            (_, Some(url)) => {
-                let mut r = download(agent, url, &to, item, stop, &tick);
-                for _ in 0..2 {
-                    if !matches!(&r, Err(f) if f.code == "download" || f.code == "hash") {
-                        break;
-                    }
-                    r = download(agent, url, &to, item, stop, &tick);
-                }
-                r
-            }
+            _ if item.url.is_some() || item.make.is_some() => fetch_item(agent, item, &to, stop, &tick),
             _ => fail("pack", &s.path),
         };
         match &r {
@@ -442,11 +533,11 @@ fn before_path(root: &Path, id: &str) -> PathBuf {
     root.join(WORK).join("nastaveni").join(format!("{id}.json"))
 }
 
-fn disk(e: std::io::Error) -> Fail {
+pub fn disk(e: std::io::Error) -> Fail {
     Fail { code: "disk", detail: e.to_string() }
 }
 
-fn write_whole(to: &Path, body: &str) -> Res<()> {
+pub fn write_whole(to: &Path, body: &str) -> Res<()> {
     fs::create_dir_all(to.parent().unwrap()).map_err(disk)?;
     let temp = to.with_extension("draci-tmp");
     fs::write(&temp, body).and_then(|_| fs::rename(&temp, to)).map_err(disk)
@@ -561,7 +652,7 @@ fn count(dir: &Path, names: &Names) -> (usize, usize) {
 pub fn find(pack: &Pack, roaming: &Path, home: &Path) -> Vec<Found> {
     let names = names(pack);
     let mc = roaming.join(".minecraft");
-    let mut dirs = vec![("Minecraft", mc.clone())];
+    let mut dirs = vec![("Minecraft", mc.clone()), ("Minecraft", roaming.join(".draci-a-pohoda"))];
     let mut sub = |launcher, dir: PathBuf, inner: &[&str]| {
         for e in fs::read_dir(dir).into_iter().flatten().flatten() {
             dirs.extend(inner.iter().map(|i| (launcher, if i.is_empty() { e.path() } else { e.path().join(i) })));

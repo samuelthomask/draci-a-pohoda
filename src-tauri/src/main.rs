@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
+mod fresh;
 
 use engine::{Fail, Found, Pack, Preset, PresetState, Res, Step};
 use serde::{Deserialize, Serialize};
@@ -85,21 +86,8 @@ fn check(app: tauri::AppHandle, s: State<Shared>, folder: String) -> Res<Vec<Ste
 
 #[tauri::command(async)]
 fn update(app: tauri::AppHandle, s: State<Shared>, folder: String) -> Res<Vec<Step>> {
-    if s.busy.swap(true, Relaxed) {
-        return Err(Fail { code: "busy", detail: String::new() });
-    }
-    s.stop.store(false, Relaxed);
-    let last = Mutex::new(Instant::now() - Duration::from_secs(1));
-    let report = |p: engine::Progress| {
-        let mut last = last.lock().unwrap();
-        if p.ready.is_some() || last.elapsed() > Duration::from_millis(60) {
-            *last = Instant::now();
-            let _ = app.emit("progress", p);
-        }
-    };
-    let result = pack(&s).and_then(|p| engine::update(Path::new(&folder), &p, &engine::agent()?, app.path().download_dir().ok().as_deref(), &s.stop, &report));
-    s.busy.store(false, Relaxed);
-    result
+    let pack = pack(&s)?;
+    exclusive(&s, || engine::update(Path::new(&folder), &pack, &engine::agent()?, app.path().download_dir().ok().as_deref(), &s.stop, &reporter(&app)))
 }
 
 #[tauri::command(async)]
@@ -110,12 +98,7 @@ fn presets(s: State<Shared>, folder: String) -> Res<Vec<PresetState>> {
 fn with_preset(s: &Shared, id: &str, work: impl FnOnce(&Preset) -> Res<()>) -> Res<()> {
     let pack = pack(s)?;
     let preset = pack.presets.iter().find(|p| p.id == id).ok_or(Fail { code: "pack", detail: id.into() })?;
-    if s.busy.swap(true, Relaxed) {
-        return Err(Fail { code: "busy", detail: String::new() });
-    }
-    let result = work(preset);
-    s.busy.store(false, Relaxed);
-    result
+    exclusive(s, || work(preset))
 }
 
 #[tauri::command(async)]
@@ -126,6 +109,89 @@ fn preset_apply(s: State<Shared>, folder: String, id: String) -> Res<()> {
 #[tauri::command(async)]
 fn preset_restore(s: State<Shared>, folder: String, id: String) -> Res<()> {
     with_preset(&s, &id, |p| engine::restore_preset(Path::new(&folder), p))
+}
+
+fn env(app: &tauri::AppHandle) -> Res<fresh::Env> {
+    let dir = |r: tauri::Result<PathBuf>| r.map_err(|e| Fail { code: "disk", detail: e.to_string() });
+    let programs = ["ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(std::env::var_os).map(PathBuf::from).collect();
+    Ok(fresh::Env { roaming: dir(app.path().data_dir())?, local: dir(app.path().local_data_dir())?, programs })
+}
+
+/// Paměť pro hru: 8 GB, na slabším počítači polovina toho, co má.
+fn memory() -> u32 {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+    m.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+    let mb = if unsafe { GlobalMemoryStatusEx(&mut m) } == 0 { 16384 } else { m.ullTotalPhys >> 20 };
+    (mb / 2).clamp(4096, 8192) as u32 / 512 * 512
+}
+
+fn reporter(app: &tauri::AppHandle) -> impl Fn(engine::Progress) + Sync + '_ {
+    let last = Mutex::new(Instant::now() - Duration::from_secs(1));
+    move |p| {
+        let mut last = last.lock().unwrap();
+        if p.ready.is_some() || last.elapsed() > Duration::from_millis(60) {
+            *last = Instant::now();
+            let _ = app.emit("progress", p);
+        }
+    }
+}
+
+fn exclusive<T>(s: &Shared, work: impl FnOnce() -> Res<T>) -> Res<T> {
+    if s.busy.swap(true, Relaxed) {
+        return Err(Fail { code: "busy", detail: String::new() });
+    }
+    s.stop.store(false, Relaxed);
+    let r = work();
+    s.busy.store(false, Relaxed);
+    r
+}
+
+#[tauri::command(async)]
+fn launchers(app: tauri::AppHandle) -> Res<Vec<&'static str>> {
+    Ok(fresh::launchers(&env(&app)?))
+}
+
+/// Vytvoří instanci. U Modrinth App vrátí None, tu vytváří ona a čeká se na ni přes modrinth_new.
+#[tauri::command(async)]
+fn create(app: tauri::AppHandle, s: State<Shared>, kind: String) -> Res<Option<String>> {
+    let (env, pack) = (env(&app)?, pack(&s)?);
+    exclusive(&s, || match kind.as_str() {
+        "prism" => fresh::create_prism(&env, &pack, memory()).map(Some),
+        "vanilla" => fresh::create_vanilla(&env, &pack, memory(), &engine::agent()?, &s.stop, &reporter(&app)).map(Some),
+        _ => fresh::start_modrinth(&env, &pack, &engine::agent()?).map(|_| None),
+    })
+    .map(|p| p.map(|p| p.display().to_string()))
+}
+
+#[tauri::command(async)]
+fn modrinth_new(app: tauri::AppHandle) -> Res<Option<String>> {
+    Ok(fresh::find_new(&env(&app)?).map(|p| p.display().to_string()))
+}
+
+#[tauri::command(async)]
+fn base(app: tauri::AppHandle, s: State<Shared>, folder: String) -> Res<()> {
+    let pack = pack(&s)?;
+    exclusive(&s, || fresh::base(Path::new(&folder), &pack, &engine::agent()?, &s.stop, &reporter(&app)))
+}
+
+#[tauri::command(async)]
+fn arrived(app: tauri::AppHandle, s: State<Shared>, folder: String) -> Res<Vec<String>> {
+    Ok(match app.path().download_dir() {
+        Ok(d) => engine::arrived(Path::new(&folder), &pack(&s)?, &d),
+        Err(_) => vec![],
+    })
+}
+
+#[tauri::command(async)]
+fn launcher(app: tauri::AppHandle, folder: String) -> Res<Option<&'static str>> {
+    Ok(fresh::owner(&env(&app)?, Path::new(&folder)))
+}
+
+#[tauri::command(async)]
+fn play(app: tauri::AppHandle, folder: String) -> Res<()> {
+    let (exe, args) = fresh::play(&env(&app)?, Path::new(&folder))?;
+    std::process::Command::new(exe).args(args).spawn().map(|_| ()).map_err(engine::disk)
 }
 
 #[tauri::command]
@@ -209,7 +275,7 @@ fn main() {
             app.manage(Shared { file, pack: Mutex::new(None), stop: AtomicBool::new(false), busy: AtomicBool::new(false) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load, save, fetch, find, pick, check, update, presets, preset_apply, preset_restore, version, stop, open, setup_info, setup_pick, setup_run, setup_launch])
+        .invoke_handler(tauri::generate_handler![load, save, fetch, find, pick, check, update, presets, preset_apply, preset_restore, launchers, create, modrinth_new, base, arrived, launcher, play, version, stop, open, setup_info, setup_pick, setup_run, setup_launch])
         .run(tauri::generate_context!())
         .expect("okno se nepodařilo otevřít");
 }

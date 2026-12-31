@@ -1,6 +1,6 @@
 # Draci a pohoda
 
-Updater našeho modpacku (Minecraft 1.20.1, Forge). Hráč vybere složku hry, updater stáhne změněné mody a cizích se nedotkne. Funguje s každým launcherem. Hru nespouští.
+Updater našeho modpacku (Minecraft 1.20.1, Forge). Kdo pack nemá, tomu ho nainstaluje celý od nuly do Modrinth App, Prism Launcheru nebo oficiálního launcheru. Kdo ho má, vybere složku hry, updater stáhne změněné mody a cizích se nedotkne. Hru spouští přes hráčův launcher.
 
 *Updater for our modpack. Choose your game folder and it downloads what changed. It does not start the game.*
 
@@ -20,7 +20,9 @@ Instalátor není podepsaný, Windows proto může varovat před neznámým vyda
 Sady v záložce Nastavení vezmeš ze své hry: `node tools/nastaveni.mjs <složka hry>`, potom znovu krok 3.
 
 Upravené nastavení patří do `pack/files/config`. Kdo si soubor sám změnil, tomu zůstane jeho.
-Updater stahuje mody přímo z Modrinthu a CurseForge. Mod, který je jen na CurseForge, dostane číslo souboru do `tools/curseforge.json`. Bez něj ho hráč stahuje ručně.
+Updater stahuje mody přímo z Modrinthu a CurseForge. Mod, který je jen na CurseForge, dostane číslo souboru do `tools/curseforge.json`. Bez něj ho hráč stahuje ručně. Když autor stahování cizími programy zakázal, dej k němu `byHand: true`: hráči se otevře stránka a updater si soubor vezme ze Stažených souborů. Balíček, ze kterého jsme jen něco vyhodili, má `edited: true` a updater ho z originálu upraví u hráče.
+
+Nastavení pro nové hráče je v `pack/zaklad.zip`, soubory převzaté z packu Wings of Berk se stahují z jeho originálu.
 
 ## Sestavení
 
