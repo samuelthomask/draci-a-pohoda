@@ -4,6 +4,8 @@ Updater našeho modpacku (Minecraft 1.20.1, Forge). Hráč vybere složku hry, u
 
 *Updater for our modpack. Choose your game folder and it downloads what changed. It does not start the game.*
 
+Stránka: https://samuelthomask.github.io/draci-a-pohoda/
+
 **[Stáhnout instalátor / Download](https://github.com/samuelthomask/draci-a-pohoda/releases/latest)** (Windows 10 a 11, 1,4 MB)
 
 Instalátor není podepsaný, Windows proto může varovat před neznámým vydavatelem.

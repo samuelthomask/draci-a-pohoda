@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draci a pohoda, updater modpacku</title>
+<meta name="description" content="Malý program, který hlídá, aby měli všichni v našem modpacku stejné mody.">
+<meta property="og:title" content="Draci a pohoda">
+<meta property="og:description" content="Malý program, který hlídá, aby měli všichni v našem modpacku stejné mody.">
+<meta property="og:image" content="https://samuelthomask.github.io/draci-a-pohoda/ukazka.webp">
+<meta name="theme-color" content="#17282b">
+<link rel="icon" href="src-tauri/icons/icon.png">
+<link rel="preload" href="ui/fonts/grenze-gotisch-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: Nadpis; font-weight: 600; font-display: swap; src: url(ui/fonts/grenze-gotisch-latin-600-normal.woff2); unicode-range: U+0000-00FF, U+2013-2026; }
+@font-face { font-family: Nadpis; font-weight: 600; font-display: swap; src: url(ui/fonts/grenze-gotisch-latin-ext-600-normal.woff2); unicode-range: U+0100-02FF; }
+@font-face { font-family: Text; font-weight: 400; font-display: swap; src: url(ui/fonts/alegreya-sans-latin-400-normal.woff2); unicode-range: U+0000-00FF, U+2013-2026; }
+@font-face { font-family: Text; font-weight: 400; font-display: swap; src: url(ui/fonts/alegreya-sans-latin-ext-400-normal.woff2); unicode-range: U+0100-02FF; }
+@font-face { font-family: Text; font-weight: 700; font-display: swap; src: url(ui/fonts/alegreya-sans-latin-700-normal.woff2); unicode-range: U+0000-00FF, U+2013-2026; }
+@font-face { font-family: Text; font-weight: 700; font-display: swap; src: url(ui/fonts/alegreya-sans-latin-ext-700-normal.woff2); unicode-range: U+0100-02FF; }
+:root { --noc: #17282b; --les: #21383a; --linka: #36514f; --text: #f3ead3; --tlum: #aebfb2; --plamen: #f7b548; color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+body { display: grid; grid-template-columns: min(40vw, 62vh) minmax(0, 1fr); background: var(--noc); color: var(--text); font: 20px/1.5 Text, "Segoe UI", sans-serif; }
+canvas { position: sticky; top: 0; display: block; width: 100%; height: 100vh; object-fit: cover; object-position: 50% 100%; image-rendering: pixelated; background: #0c1314; cursor: pointer; }
+main { max-width: 860px; padding: clamp(28px, 5vw, 64px) clamp(22px, 6vw, 88px) 56px; }
+h1, h2 { font-family: Nadpis, serif; font-weight: 600; line-height: 1; text-wrap: balance; }
+h1 { font-size: clamp(56px, 7.4vw, 104px); }
+h2 { margin: 72px 0 18px; font-size: 40px; }
+p, li { max-width: 58ch; }
+a { color: inherit; text-underline-offset: 4px; }
+a:hover { color: var(--plamen); }
+button { font: inherit; color: var(--tlum); background: none; border: 0; padding: 6px 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--plamen); outline-offset: 4px; }
+.jazyk { display: flex; justify-content: flex-end; gap: 18px; margin-bottom: clamp(28px, 9vh, 96px); font-size: 17px; }
+.jazyk [aria-pressed=true] { color: var(--text); box-shadow: inset 0 -2px var(--plamen); }
+.uvod { margin: 22px 0 34px; font-size: 24px; line-height: 1.42; color: var(--tlum); max-width: 40ch; }
+.stahnout { display: inline-block; padding: 16px 32px; border-radius: 4px; background: var(--plamen); color: #2a1a06; font-weight: 700; font-size: 22px; text-decoration: none; transition: background .25s, transform .4s cubic-bezier(.34, 1.56, .64, 1), box-shadow .35s; }
+.stahnout:hover { background: #ffc96f; color: #2a1a06; transform: translateY(-3px); box-shadow: 0 14px 22px -10px #000b; }
+.stahnout:active { transform: scale(.97); }
+.pod { margin-top: 14px; font-size: 17px; color: var(--tlum); }
+img { display: block; width: 100%; height: auto; margin-top: 72px; border: 1px solid var(--linka); border-radius: 6px; }
+ol, ul { padding-left: 1.2em; }
+li { margin: 10px 0; padding-left: 6px; }
+li::marker { color: var(--plamen); font-weight: 700; }
+#novinky p { color: var(--tlum); margin-bottom: 10px; }
+footer { margin-top: 80px; padding-top: 22px; border-top: 1px solid var(--linka); font-size: 16px; color: var(--tlum); }
+footer p + p { margin-top: 8px; }
+[hidden] { display: none; }
+html[lang=cs] .en, html[lang=en] .cs { display: none; }
+@media (max-width: 760px) {
+  body { grid-template-columns: minmax(0, 1fr); font-size: 19px; }
+  canvas { position: static; height: 62svh; }
+  main { padding-top: 14px; }
+  .jazyk { margin-bottom: 14px; }
+  .uvod { margin: 16px 0 26px; font-size: 21px; }
+  h2, img { margin-top: 56px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="scena" aria-hidden="true"></canvas>
+<main>
+  <div class="jazyk" role="group" aria-label="Jazyk / Language"><button data-lang="cs">Čeština</button><button data-lang="en">English</button></div>
+  <h1>Draci a pohoda</h1>
+  <p class="uvod cs">Malý program k našemu modpacku. Ukážeš mu, kde máš hru, a on pohlídá, aby měli všichni stejné mody.</p>
+  <p class="uvod en">A small program for our modpack. Show it where your game is and it keeps everyone on the same mods.</p>
+  <a class="stahnout" href="https://github.com/samuelthomask/draci-a-pohoda/releases/latest/download/Draci-a-pohoda-instalace.exe"><span class="cs">Stáhnout pro Windows</span><span class="en">Download for Windows</span></a>
+  <p class="pod cs">1,4 MB, Windows 10 a 11</p><p class="pod en">1.4 MB, Windows 10 and 11</p>
+
+  <img src="ukazka.webp" width="1280" height="836" alt="Okno updateru se seznamem nastavení, která jdou vložit jedním klikem">
+
+  <section>
+    <h2><span class="cs">Jak na to</span><span class="en">How it works</span></h2>
+    <ol class="cs"><li>Nainstaluj ho a vyber složku, kde máš náš modpack. Je jedno, přes který launcher hraješ.</li><li>Když přibude nebo se změní mod, vyskočí okno. Dáš Aktualizovat a je hotovo.</li><li>V záložce Nastavení si jedním klikem vložíš klávesy, plovoucí 3D menu nebo grafiku. A stejně snadno vrátíš svoje.</li></ol>
+    <ol class="en"><li>Install it and choose the folder with our modpack. Any launcher works.</li><li>When a mod is added or changed, a window pops up. Press Update and you are done.</li><li>The Settings tab sets up keys, floating 3D menus or graphics with one click. Your own come back just as easily.</li></ol>
+  </section>
+
+  <section id="novinky" hidden>
+    <h2><span class="cs">Co je nového v packu</span><span class="en">What's new in the pack</span></h2>
+    <p></p><ul></ul>
+  </section>
+
+  <section>
+    <h2><span class="cs">Dobré vědět</span><span class="en">Good to know</span></h2>
+    <ul class="cs"><li>Hru nespouští. Hraješ dál přes svůj launcher.</li><li>Mody, které sis přidal sám, nechá na místě.</li><li>Windows může varovat před neznámým vydavatelem, protože instalátor není podepsaný. Klikni na Další informace a Přesto spustit.</li></ul>
+    <ul class="en"><li>It does not start the game. You keep using your launcher.</li><li>Mods you added yourself stay where they are.</li><li>Windows may warn about an unknown publisher because the installer is not signed. Choose More info, then Run anyway.</li></ul>
+  </section>
+
+  <footer>
+    <p><a href="https://github.com/samuelthomask/draci-a-pohoda"><span class="cs">Zdrojový kód na GitHubu</span><span class="en">Source code on GitHub</span></a></p>
+    <p class="cs">Fanouškovský projekt pro partu kamarádů. Mody patří svým autorům a stahují se přímo z Modrinthu a CurseForge. Nejde o oficiální produkt pro Minecraft a není spojený s Mojangem ani Microsoftem.</p>
+    <p class="en">A fan project for a group of friends. Mods belong to their authors and download straight from Modrinth and CurseForge. Not an official Minecraft product, not associated with Mojang or Microsoft.</p>
+  </footer>
+</main>
+<script type="module">
+import { render, lamp, W, H } from './ui/scena.js';
+const $ = s => document.querySelector(s), root = document.documentElement;
+let pack;
+function news() {
+  if (!pack) return;
+  const cs = root.lang === 'cs', r = pack.history[0], n = pack.items.filter(i => i.path.startsWith('mods/')).length;
+  $('#novinky p').textContent = cs ? `Verze ${r.version}, celkem ${n} modů.` : `Version ${r.version}, ${n} mods in total.`;
+  $('#novinky ul').replaceChildren(...(cs ? r.cs : r.en).map(t => Object.assign(document.createElement('li'), { textContent: t })));
+  $('#novinky').hidden = false;
+}
+function speak(l) { root.lang = l; document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === l)); news(); }
+document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => speak(b.dataset.lang));
+speak('cs');
+fetch('pack/pack.json').then(r => r.json()).then(p => { pack = p; news(); }).catch(() => {});
+
+// Krčma: lucerna se kýve a přidá, když míříš na stažení, drak sleduje kurzor.
+const cv = $('#scena'), cx = cv.getContext('2d'); cv.width = W; cv.height = H;
+const img = cx.createImageData(W, H), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const now = { light: calm ? .9 : 0, eyes: 1, look: [0, 0] }, aim = [0, 0], swing = { a: .2, v: 0 };
+let want = .82, sparks = [], blink = 3, last = 0, seen = true;
+const burst = n => { if (calm) return; const [x, y] = lamp(swing.a); while (n-- > 0) sparks.push({ x, y, vx: (Math.random() - .5) * 46, vy: -12 - Math.random() * 38, life: 1, fade: .5 + Math.random() * .6 }); };
+const dl = $('.stahnout');
+for (const [e, l, n] of [['pointerenter', 1.12, 16], ['pointerleave', .82, 0], ['focus', 1.12, 16], ['blur', .82, 0], ['click', 1.12, 46]]) dl.addEventListener(e, () => { want = l; burst(n); });
+addEventListener('pointermove', e => { const b = cv.getBoundingClientRect(); aim[0] = Math.max(-1, Math.min(1, (e.clientX - b.left - b.width * .38) / 420)); aim[1] = Math.max(-1, Math.min(1, (e.clientY - b.bottom + b.height * .13) / 300)); });
+cv.addEventListener('pointerdown', () => { swing.v += swing.a > 0 ? -1.4 : 1.4; burst(12); });
+new IntersectionObserver(e => seen = e[0].isIntersecting).observe(cv);
+function frame(ms) {
+  if (!calm) requestAnimationFrame(frame);
+  const dt = Math.min(.05, (ms - last) / 1000), t = ms / 1000, near = r => 1 - Math.exp(-dt * r);
+  if (!calm && (dt < .012 || !seen)) return;
+  last = ms;
+  if (t > blink) blink = t + 2.5 + Math.random() * 4;
+  if (!calm) {
+    now.light += (want - now.light) * near(2.4); now.eyes += ((blink - t < .15 ? 0 : 1) - now.eyes) * near(22); aim.forEach((m, i) => now.look[i] += (m - now.look[i]) * near(7));
+    swing.v += (-swing.a * 5.2 - swing.v * .32 + Math.sin(t * .9) * .22 + Math.sin(t * 2.3) * .1) * dt; swing.a += swing.v * dt;
+    sparks = sparks.filter(s => (s.life -= dt * s.fade) > 0); for (const s of sparks) { s.vy += 16 * dt; s.x += s.vx * dt; s.y += s.vy * dt; }
+  }
+  render(img.data, { ...now, t: calm ? 0 : t, swing: calm ? 0 : swing.a, breath: calm ? 0 : .5 + Math.sin(t * 1.9) * .5, sparks: sparks.map(s => [s.x, s.y, s.life]) });
+  cx.putImageData(img, 0, 0);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
