@@ -173,7 +173,7 @@ export function makeCatalog(app) {
     if (!count()) return [btn(t.back, () => { view = 'hledani'; app.draw(); }, 'odkaz'), el('p', { className: 'prazdno', textContent: t.noChanges })];
     const area = el('textarea', { id: 'poznamky', value: d.notes ?? notes().cs.join('\n'), rows: Math.min(8, count() + 2), oninput: e => { d.notes = e.target.value; save(); } });
     return [btn(t.back, () => { view = 'hledani'; app.draw(); }, 'odkaz'), el('h2', { textContent: t.draftTitle(nextVersion()) }),
-      ...d.add.map(a => line(a.name, `${a.version}${a.dep ? ', ' + t.library : ''}`, [a.server ? tag(t.server, 'server') : null, tag(a.fresh ? t.new : t.update, 'plus')].filter(Boolean), a.id)), ...d.remove.map(r => line(r.name, r.path.split('/').pop(), [tag(t.goes, 'minus')], r.id)),
+      ...d.add.map(a => line(a.name, `${a.version}${a.dep ? ', ' + t.library : ''}`, [a.type === 'mod' ? tag(a.server ? t.server : t.players, a.server ? 'server' : '') : null, tag(a.fresh ? t.new : t.update, 'plus')].filter(Boolean), a.id)), ...d.remove.map(r => line(r.name, r.path.split('/').pop(), [tag(t.goes, 'minus')], r.id)),
       el('label', { className: 'poznamky', htmlFor: 'poznamky' }, t.notes, el('small', { textContent: t.notesText })), area,
       el('div', { className: 'rada' }, btn(busy ? t.working : t.publish, publish, 'hlavni'), btn(t.trial, trial), btn(t.discard, discard, 'odkaz')), el('p', { className: 'tise', textContent: t.trialText })];
   }
