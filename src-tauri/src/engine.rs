@@ -15,7 +15,7 @@ use std::{
 
 pub const WORK: &str = ".draci-updater";
 const DIRS: [&str; 6] = ["mods", "resourcepacks", "shaderpacks", "datapacks", "BODGeneticsPacks", "config"];
-const HOSTS: [&str; 5] = ["https://cdn.modrinth.com/", "https://edge.forgecdn.net/", "https://maven.minecraftforge.net/net/minecraftforge/forge/", "https://github.com/adoptium/", "https://raw.githubusercontent.com/samuelthomask/"];
+const HOSTS: [&str; 6] = ["https://github.com/samuelthomask/draci-a-pohoda/releases/download/", "https://cdn.modrinth.com/", "https://edge.forgecdn.net/", "https://maven.minecraftforge.net/net/minecraftforge/forge/", "https://github.com/adoptium/", "https://raw.githubusercontent.com/samuelthomask/"];
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Fail {
@@ -90,6 +90,8 @@ pub struct Archive {
 pub struct App {
     pub version: String,
     pub url: String,
+    /// Instalátor, kterým se updater umí aktualizovat sám.
+    pub file: Option<Item>,
 }
 
 /// Sada nastavení na jedno kliknutí: celé soubory v config a řádky v options.txt.
@@ -164,7 +166,7 @@ pub fn parse(json: &str, local: Option<&str>) -> Res<Pack> {
         return fail("newer", pack.format);
     }
     let fresh = pack.fresh.iter().flat_map(|f| f.archives.iter().map(|a| &a.item).chain([&f.starter, &f.installer, &f.java]));
-    for i in pack.items.iter().chain(&pack.configs).chain(pack.presets.iter().flat_map(|p| &p.files)).chain(fresh) {
+    for i in pack.items.iter().chain(&pack.configs).chain(pack.presets.iter().flat_map(|p| &p.files)).chain(fresh).chain(&pack.app.file) {
         let url_ok = i.url.iter().chain(i.make.iter().map(|m| &m.url)).all(|u| HOSTS.iter().any(|h| u.starts_with(h)) || local.is_some_and(|l| u.starts_with(l)));
         if !url_ok || !safe_path(&i.path) || !i.replaces.iter().all(|r| safe_path(r)) {
             return fail("pack", &i.path);

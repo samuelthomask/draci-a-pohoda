@@ -2,13 +2,15 @@
 Unicode true
 !include LogicLib.nsh
 !include FileFunc.nsh
-!define NAZEV "Draci a pohoda"
+!ifndef NAZEV ; jiné jméno jen pro zkoušení vedle nainstalované verze
+  !define NAZEV "Draci a pohoda"
+!endif
 !define EXE "draci-a-pohoda-updater.exe"
 !define KLIC "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAZEV}"
 !define WEBVIEW "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 Name "${NAZEV}"
-OutFile "Draci a pohoda - instalace.exe"
+OutFile "${NAZEV} - instalace.exe"
 Icon "src-tauri\icons\icon.ico"
 UninstallIcon "src-tauri\icons\icon.ico"
 InstallDir "$LOCALAPPDATA\${NAZEV}"

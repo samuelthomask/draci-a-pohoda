@@ -199,6 +199,37 @@ fn version(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
+/// Kam se při aktualizaci odsune běžící program. Přejmenovat ho Windows dovolí, přepsat ne.
+fn aside(exe: &Path) -> PathBuf {
+    exe.with_extension("stary")
+}
+
+/// Stáhne nový instalátor, nainstaluje ho přes sebe a znovu se otevře. Když to nevyjde, vrátí původní program.
+#[tauri::command(async)]
+fn self_update(app: tauri::AppHandle, s: State<Shared>) -> Res<()> {
+    use std::os::windows::process::CommandExt;
+    let file = pack(&s)?.app.file.ok_or(Fail { code: "selfupdate", detail: String::new() })?;
+    let exe = std::env::current_exe().map_err(engine::disk)?;
+    let dir = exe.parent().filter(|d| d.join("uninstall.exe").is_file()).ok_or(Fail { code: "selfupdate", detail: String::new() })?;
+    exclusive(&s, || {
+        let setup = std::env::temp_dir().join(format!("draci-a-pohoda-{}.exe", std::process::id()));
+        engine::fetch_item(&engine::agent()?, &file, &setup, &s.stop, &|_| {})?;
+        let old = aside(&exe);
+        let _ = std::fs::remove_file(&old);
+        std::fs::rename(&exe, &old).map_err(engine::disk)?;
+        let done = std::process::Command::new(&setup).raw_arg(format!("/PROVED /D={}", dir.display())).status();
+        let _ = std::fs::remove_file(&setup);
+        if done.is_ok_and(|c| c.success()) && exe.is_file() && std::process::Command::new(&exe).current_dir(dir).spawn().is_ok() {
+            return Ok(());
+        }
+        let _ = std::fs::remove_file(&exe);
+        std::fs::rename(&old, &exe).map_err(engine::disk)?;
+        Err(Fail { code: "selfupdate", detail: String::new() })
+    })?;
+    app.exit(0);
+    Ok(())
+}
+
 #[tauri::command]
 fn stop(s: State<Shared>) {
     s.stop.store(true, Relaxed);
@@ -272,10 +303,20 @@ fn main() {
                 w.set_size(tauri::LogicalSize::new(880.0, 580.0))?;
                 w.center()?;
             }
+            // Zbytek po aktualizaci, starý program se může ještě chvíli zavírat.
+            std::thread::spawn(|| {
+                let Ok(old) = std::env::current_exe().map(|e| aside(&e)) else { return };
+                for _ in 0..40 {
+                    if !old.exists() || std::fs::remove_file(&old).is_ok() {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(250));
+                }
+            });
             app.manage(Shared { file, pack: Mutex::new(None), stop: AtomicBool::new(false), busy: AtomicBool::new(false) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load, save, fetch, find, pick, check, update, presets, preset_apply, preset_restore, launchers, create, modrinth_new, base, arrived, launcher, play, version, stop, open, setup_info, setup_pick, setup_run, setup_launch])
+        .invoke_handler(tauri::generate_handler![load, save, fetch, find, pick, check, update, presets, preset_apply, preset_restore, launchers, create, modrinth_new, base, arrived, launcher, play, version, self_update, stop, open, setup_info, setup_pick, setup_run, setup_launch])
         .run(tauri::generate_context!())
         .expect("okno se nepodařilo otevřít");
 }

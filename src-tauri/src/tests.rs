@@ -44,7 +44,7 @@ fn item(base: &str, id: &str, path: &str, body: &str) -> Item {
     Item { id: id.into(), name: id.into(), path: path.into(), size: body.len() as u64, sha512: sha(body.as_bytes()), url: Some(format!("{base}{body}")), ..Default::default() }
 }
 fn pack(items: Vec<Item>) -> Pack {
-    Pack { format: 1, name: "t".into(), version: "2".into(), minecraft: "".into(), forge: "".into(), app: App { version: "1".into(), url: "".into() }, history: vec![], items, configs: vec![], presets: vec![], fresh: None, removed: vec![] }
+    Pack { format: 1, name: "t".into(), version: "2".into(), minecraft: "".into(), forge: "".into(), app: App { version: "1".into(), url: "".into(), file: None }, history: vec![], items, configs: vec![], presets: vec![], fresh: None, removed: vec![] }
 }
 fn run(d: &Dir, p: &Pack) -> Res<Vec<Step>> {
     update(&d.0, p, &agent().unwrap(), None, &AtomicBool::new(false), &|_| {})
@@ -240,4 +240,16 @@ fn every_file_of_the_pack_has_a_source() {
     let mut bad = pack.clone();
     bad.items.iter_mut().find_map(|i| i.make.as_mut()).unwrap().url = "https://example.com/x.zip".into();
     assert!(parse(&serde_json::to_string(&bad).unwrap(), None).is_err());
+}
+
+#[test]
+fn updater_downloads_only_from_our_releases() {
+    let mut pack = parse(include_str!("../../pack/pack.json"), None).unwrap();
+    let mut file = pack.items[0].clone();
+    file.url = Some("https://github.com/samuelthomask/draci-a-pohoda/releases/download/v1/x.exe".into());
+    pack.app.file = Some(file.clone());
+    assert!(parse(&serde_json::to_string(&pack).unwrap(), None).is_ok());
+    file.url = Some("https://github.com/nekdo/draci-a-pohoda/releases/download/v1/x.exe".into());
+    pack.app.file = Some(file);
+    assert!(parse(&serde_json::to_string(&pack).unwrap(), None).is_err());
 }

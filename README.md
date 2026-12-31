@@ -29,3 +29,9 @@ Nastavení pro nové hráče je v `pack/zaklad.zip`, soubory převzaté z packu 
 `node tools/sestav.mjs` udělá `Draci a pohoda - instalace.exe`, testy `cargo test` ve složce `src-tauri`.
 
 Mody patří svým autorům. V `pack/files/mods` leží jen ty, které nemají odkaz jinde a jejichž licence šíření dovoluje: Albino Icon, All The Leaks, Book of Dragons Wingsuits a Boss Intros (MIT), Configured (LGPL 3.0), Craftable Name Tag (AFL 3.0). Písma: Grenze Gotisch a Alegreya Sans (OFL).
+
+## Nová verze updateru
+
+1. Zvedni verzi v `src-tauri/tauri.conf.json` a `src-tauri/Cargo.toml`, potom `node tools/sestav.mjs`.
+2. Nahraj změny na GitHub.
+3. `node tools/vydat.mjs poznamky.md` vydá instalátor a zapíše jeho otisk do `pack/pack.json`. Ten nahraj taky, updater se hráčům nabídne sám.

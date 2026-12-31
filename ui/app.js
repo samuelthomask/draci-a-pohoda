@@ -4,7 +4,7 @@ import { render, lamp, W, H } from './scena.js';
 const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-let set = {}, lang = 'cs', pack = null, steps = [], sets = [], setBusy = null, tab = 'zmeny', mode = 'loading', prog = null, finished = false, found = [], error = null, setup = null, group = 'mods', appNew = false, kind = null, launchers = [], here = new Set(), playing = false;
+let set = {}, lang = 'cs', pack = null, steps = [], sets = [], setBusy = null, tab = 'zmeny', mode = 'loading', prog = null, finished = false, found = [], error = null, setup = null, group = 'mods', appNew = false, kind = null, launchers = [], here = new Set(), playing = false, renewing = false, packAsk = false;
 const T = () => texts[lang];
 
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
@@ -129,7 +129,7 @@ function draw() {
   $('#hledat').placeholder = $('#hledat').ariaLabel = t.search;
   $('#instalace').hidden = !setup; if (setup) drawSetup();
   $('#vyber').hidden = v !== 'vyber'; $('#cekej').hidden = v !== 'cekej'; $('#obsah').hidden = v !== 'obsah'; $('footer').hidden = !!setup || ['vyber', 'cekej'].includes(v);
-  $('#nova').hidden = !appNew || v !== 'obsah';
+  $('#nova').hidden = !appNew || v !== 'obsah' || work; $('#nova button').textContent = renewing ? t.renewing : pack?.app.file ? t.update : t.download; $('#nova button').disabled = renewing;
   if (!work || !prog) say($('#stav'), { loading: t.loading, checking: t.checking, choose: t.choose, waiting: 'Modrinth App', offline: t.offlineShort, working: steps.length ? t.loading : t.prepTitle, ready: n ? t.ready(pack?.version) : steps.length ? '' : t.current(pack?.version) }[mode] ?? t.setupStatus);
   const hid = $('#chyba').hidden; $('#chyba').hidden = !error;
   if (error) { $('#chyba').textContent = `${t.err[error.code] ?? error} ${['hash', 'restore', 'disk'].includes(error.code) ? error.detail : ''}`; if (hid && !calm.matches) $('#chyba').animate([{ opacity: 0, transform: 'translateX(-14px)' }, { transform: 'translateX(5px)', offset: .55 }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'ease-out' }); }
@@ -197,9 +197,26 @@ async function start() {
   error = null; await go('loading');
   try { pack = await invoke('fetch'); } catch (e) { await go('offline'); return showError(e); }
   appNew = newer(pack.app.version, await invoke('version'));
-  if (!set.folder) return choose();
-  await check();
+  if (appNew && pack.app.file && await askApp()) { await renew(); if (!error) return; }
+  const failed = error;
+  if (!set.folder) await choose(); else await check();
+  if (failed) return showError(failed);
   if (mode === 'ready' && doable().length && !finished) ask();
+}
+
+/** Nabídne novou verzi samotného updateru. */
+function askApp() {
+  const t = T();
+  $('#okno h2').textContent = t.appTitle(pack.app.version);
+  $('#okno .telo').replaceChildren(el('p', { textContent: t.appText(mb(pack.app.file.size)) }));
+  $('#okno').returnValue = ''; $('#okno').showModal(); arrive($$('#okno .telo > p, #okno form'));
+  return new Promise(r => $('#okno').addEventListener('close', () => r($('#okno').returnValue === 'ano'), { once: true }));
+}
+/** Když to vyjde, program se sám zavře a otevře v nové verzi. */
+async function renew() {
+  if (!pack.app.file) return invoke('open', { target: pack.app.url });
+  error = null; renewing = true; draw(); say($('#stav'), T().renewing);
+  try { await invoke('self_update'); } catch (e) { renewing = false; showError(e); }
 }
 
 /** Okno „je tu nová verze“ ukáže novinky od verze, kterou hráč naposledy instaloval. */
@@ -207,9 +224,9 @@ function ask() {
   const t = T(), at = pack.history.findIndex(h => h.version === set.seen), news = pack.history.slice(0, at > 0 ? at : 1);
   $('#okno h2').textContent = t.popTitle(pack.version);
   $('#okno .telo').replaceChildren(...news.map(notes), el('p', { textContent: t.popCount(doable().length), style: 'margin-top:12px' }));
-  $('#okno').returnValue = ''; $('#okno').showModal(); arrive($$('#okno li, #okno .telo > p, #okno form'));
+  packAsk = true; $('#okno').returnValue = ''; $('#okno').showModal(); arrive($$('#okno li, #okno .telo > p, #okno form'));
 }
-$('#okno').addEventListener('close', () => { if ($('#okno').returnValue === 'ano') update(); });
+$('#okno').addEventListener('close', () => { if (packAsk && $('#okno').returnValue === 'ano') update(); packAsk = false; });
 
 async function update() {
   prog = null; shown.done = shown.bar = 0; error = null; tab = 'zmeny'; await go('working');
@@ -229,7 +246,7 @@ listen('progress', e => {
 $('#akce').onclick = () => mode === 'working' ? invoke('stop') : mode === 'offline' ? start() : doable().length ? update() : !steps.length && kind ? play() : check();
 $('#zmenit').onclick = choose;
 $('#slozka').onclick = () => invoke('open', { target: set.folder });
-$('#nova button').onclick = () => invoke('open', { target: pack.app.url });
+$('#nova button').onclick = renew;
 $('#cekej-zpet').onclick = choose;
 $('#jina').onclick = async () => { try { const f = await invoke('pick'); if (f) await use(f); } catch (e) { showError(e); } };
 $('#hledat').oninput = panel;

@@ -102,5 +102,5 @@ items.sort((a, b) => a.path.split('/')[0].localeCompare(b.path.split('/')[0]) ||
 const notes = notesFile ? JSON.parse(fs.readFileSync(notesFile)) : { cs: [], en: [] };
 const history = [{ version, date: new Date().toISOString().slice(0, 10), ...notes }, ...(old?.history ?? []).filter(h => h.version !== version)];
 fs.writeFileSync(OUT, JSON.stringify({ format: 1, name: 'Draci a pohoda', version, minecraft: index.dependencies.minecraft, forge: index.dependencies.forge,
-  app: { version: JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json')).version, url: 'https://github.com/samuelthomask/draci-a-pohoda/releases/latest' }, history, items, configs, presets, fresh, removed: [...removed] }, null, 1));
+  app: old.app, history, items, configs, presets, fresh, removed: [...removed] }, null, 1));
 console.log(`${version}: ${items.length} souborů, bez odkazu ${items.filter(i => !i.url).length}, odebrané ${removed.size}`);
