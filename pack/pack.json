@@ -1,7 +1,7 @@
 {
  "format": 1,
  "name": "Draci a pohoda",
- "version": "1.2.15",
+ "version": "1.2.16",
  "minecraft": "1.20.1",
  "forge": "47.4.28",
  "app": {
@@ -17,6 +17,18 @@
   }
  },
  "history": [
+  {
+   "version": "1.2.16",
+   "date": "2027-01-01",
+   "cs": [
+    "Panda's Falling Trees má novou verzi 1.0.2+1.20.1-forge",
+    "PandaLib má novou verzi 1.0.5+1.20.1-forge"
+   ],
+   "en": [
+    "Panda's Falling Trees updated to 1.0.2+1.20.1-forge",
+    "PandaLib updated to 1.0.5+1.20.1-forge"
+   ]
+  },
   {
    "version": "1.2.15",
    "date": "2027-01-01",
@@ -1983,23 +1995,31 @@
   },
   {
    "id": "i2kUe4lq",
-   "path": "mods/fallingtrees-forge-mc1.20-0.13.2-SNAPSHOT.jar",
-   "size": 4025908,
-   "sha512": "fe473f1cf369ca7d75dfea0bacafc55692b2b56fe4b352a501536cb757be5da572d8423baec5cb32906a73ee40c667b599209b0e540237ce2a584df657296b37",
-   "url": "https://cdn.modrinth.com/data/i2kUe4lq/versions/om4AFhqW/fallingtrees-forge-mc1.20-0.13.2-SNAPSHOT.jar",
+   "path": "mods/fallingtrees-forge-1.0.2+1.20.1.jar",
+   "size": 534124,
+   "sha512": "efbe10c5cee78773064d411931aea57a64666002bfed2db8ec8baf31fdab46a6edbfb253248a815a080fbd92515848bdc1cd2e49b895bed671d6eccf88004884",
+   "url": "https://cdn.modrinth.com/data/i2kUe4lq/versions/zPqFwdAk/fallingtrees-forge-1.0.2%2B1.20.1.jar",
    "name": "Panda's Falling Trees",
+   "catalog": true,
    "icon": "https://cdn.modrinth.com/data/i2kUe4lq/e378cb21110ccc7e693f3d37f2bf5f9021759e2b_96.webp",
-   "page": "https://modrinth.com/project/pandas-falling-trees"
+   "page": "https://modrinth.com/project/pandas-falling-trees",
+   "replaces": [
+    "mods/fallingtrees-forge-mc1.20-0.13.2-SNAPSHOT.jar"
+   ]
   },
   {
    "id": "mEEGbEIu",
-   "path": "mods/pandalib-forge-mc1.20-0.5.2-SNAPSHOT.jar",
-   "size": 864398,
-   "sha512": "94d8744dc8fac0b68508eb398ba3c16ef83750b6bb21a917e112df43058a4a9cc4aefc798d2e2f9e0ca81755812a0b2e422c1631a60f651cee514c03e9a4fe60",
-   "url": "https://cdn.modrinth.com/data/mEEGbEIu/versions/W9C2CFxo/pandalib-forge-mc1.20-0.5.2-SNAPSHOT.jar",
+   "path": "mods/pandalib-forge-1.0.5+1.20.1.jar",
+   "size": 2937519,
+   "sha512": "380a586e07a05e9c7aa12077306c568d439745c56251d5ffd5a7cf0ec15027b8aaa0ffed7e26913b0cc25d8ed03c8203797484d9f8bfa7ef65685b29d4d4d267",
+   "url": "https://cdn.modrinth.com/data/mEEGbEIu/versions/9GA6SjjE/pandalib-forge-1.0.5%2B1.20.1.jar",
    "name": "PandaLib",
+   "catalog": true,
    "icon": "https://cdn.modrinth.com/data/mEEGbEIu/bd63e50c5d1649c10f31f0eefd3f7da3e88f4660_96.webp",
-   "page": "https://modrinth.com/project/pandalib"
+   "page": "https://modrinth.com/project/pandalib",
+   "replaces": [
+    "mods/pandalib-forge-mc1.20-0.5.2-SNAPSHOT.jar"
+   ]
   },
   {
    "id": "LN9BxssP",
