@@ -1,7 +1,7 @@
 {
  "format": 1,
  "name": "Draci a pohoda",
- "version": "1.2.14",
+ "version": "1.2.15",
  "minecraft": "1.20.1",
  "forge": "47.4.28",
  "app": {
@@ -17,6 +17,18 @@
   }
  },
  "history": [
+  {
+   "version": "1.2.15",
+   "date": "2027-01-01",
+   "cs": [
+    "Gnetum už v packu není",
+    "Kerria už v packu není"
+   ],
+   "en": [
+    "Gnetum is no longer in the pack",
+    "Kerria is no longer in the pack"
+   ]
+  },
   {
    "version": "1.2.14",
    "date": "2027-01-01",
@@ -3203,17 +3215,6 @@
    "page": "https://modrinth.com/project/obe"
   },
   {
-   "id": "7MoE34WK",
-   "path": "mods/gnetum-2.5.3+1.20.1-forge.jar",
-   "size": 736212,
-   "sha512": "2142b7b4bc46a30fc02e931a259be0260c021c5803d4cdd98eef085ec559e58ec007ffb5e9fc474d26b0abdc9098d309a9098383f8c50200a6bb9fae404f4fe7",
-   "url": "https://cdn.modrinth.com/data/7MoE34WK/versions/OTbHIx4D/gnetum-2.5.3%2B1.20.1-forge.jar",
-   "name": "Gnetum",
-   "catalog": true,
-   "icon": "https://cdn.modrinth.com/data/7MoE34WK/859d00e4c659579b988c3a10ecec1c30fb572158.png",
-   "page": "https://modrinth.com/project/gnetum"
-  },
-  {
    "id": "p8RJPJIC",
    "path": "mods/Ixeris-4.7.1+1.20.1-forge.jar",
    "size": 1597121,
@@ -3223,17 +3224,6 @@
    "catalog": true,
    "icon": "https://cdn.modrinth.com/data/p8RJPJIC/4ca312df105cb246a91f5b782bfd863930d8888f_96.webp",
    "page": "https://modrinth.com/project/ixeris"
-  },
-  {
-   "id": "f0ruQTF7",
-   "path": "mods/Kerria-1.4.0+1.20.1-forge.jar",
-   "size": 812446,
-   "sha512": "8c03031f4ddd55f475667d936ff95bbe222ae89518dce5ee4f7696072eb0162281697ea3583f131eb5e0bee6d9fc473ce3e1493a891a8d3f8014b23fbbf05590",
-   "url": "https://cdn.modrinth.com/data/f0ruQTF7/versions/PG6ExIQT/Kerria-1.4.0%2B1.20.1-forge.jar",
-   "name": "Kerria",
-   "catalog": true,
-   "icon": "https://cdn.modrinth.com/data/f0ruQTF7/d132a2ccda634343a95e7f3b81e796e9c0f297b4_96.webp",
-   "page": "https://modrinth.com/project/kerria-opt"
   },
   {
    "id": "OsnvQwPM",
@@ -3994,6 +3984,12 @@
    "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jre_x64_windows_hotspot_17.0.21.1_2.zip"
   }
  },
- "removed": [],
- "dropped": []
+ "removed": [
+  "mods/gnetum-2.5.3+1.20.1-forge.jar",
+  "mods/Kerria-1.4.0+1.20.1-forge.jar"
+ ],
+ "dropped": [
+  "7MoE34WK",
+  "f0ruQTF7"
+ ]
 }
