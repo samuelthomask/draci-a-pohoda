@@ -32,7 +32,7 @@ Nastavení pro nové hráče je v `pack/zaklad.zip`, soubory převzaté z packu 
 
 `node tools/sestav.mjs` udělá `Draci a pohoda - instalace.exe`, testy `cargo test` ve složce `src-tauri`.
 
-Mody patří svým autorům. V `pack/files/mods` leží jen ty, které nemají odkaz jinde a jejichž licence šíření dovoluje: Albino Icon, All The Leaks, Book of Dragons Wingsuits a Boss Intros (MIT), Configured (LGPL 3.0), Craftable Name Tag (AFL 3.0). Písma: Grenze Gotisch a Alegreya Sans (OFL). Popisy modů převádí knihovna marked (MIT).
+Mody patří svým autorům. V `pack/files/mods` leží jen ty, které nemají odkaz jinde a jejichž licence šíření dovoluje: Albino Icon, All The Leaks, Book of Dragons Wingsuits a Boss Intros (MIT), Configured (LGPL 3.0), Craftable Name Tag (AFL 3.0). Dračí opravy jsou naše (MIT). Písma: Grenze Gotisch a Alegreya Sans (OFL). Popisy modů převádí knihovna marked (MIT).
 
 ## Nová verze updateru
 

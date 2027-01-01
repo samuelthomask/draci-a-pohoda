@@ -1,7 +1,7 @@
 {
  "format": 1,
  "name": "Draci a pohoda",
- "version": "1.2.17",
+ "version": "1.2.18",
  "minecraft": "1.20.1",
  "forge": "47.4.28",
  "app": {
@@ -17,6 +17,16 @@
   }
  },
  "history": [
+  {
+   "version": "1.2.18",
+   "date": "2027-01-01",
+   "cs": [
+    "Nový mod Dračí opravy: hru už neodpojí, když se objeví Barnacle, krab nebo jiný mob z Friends & Foes"
+   ],
+   "en": [
+    "New mod Draci opravy: no more disconnects when a barnacle, crab or another Friends & Foes mob shows up"
+   ]
+  },
   {
    "version": "1.2.17",
    "date": "2027-01-01",
@@ -142,6 +152,15 @@
     "drop": []
    },
    "name": "Universal Dragon Colors"
+  },
+  {
+   "id": "mods:draci-opravy",
+   "path": "mods/draci-opravy-1.0.0.jar",
+   "size": 3801,
+   "sha512": "2ffc02e14d23c28aab11d4afedd470a7c530dc5286fdf819b144b9d7382fec63419f540c3fd04aeeeeb0f1b2b40ffee41ea631858e455c3bf1320ad928397a5d",
+   "url": "https://raw.githubusercontent.com/samuelthomask/draci-a-pohoda/main/pack/files/mods/draci-opravy-1.0.0.jar",
+   "page": "https://github.com/samuelthomask/draci-a-pohoda",
+   "name": "Dračí opravy"
   },
   {
    "id": "4I1XuqiY",

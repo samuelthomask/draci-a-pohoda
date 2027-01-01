@@ -6,7 +6,7 @@ if (!dir || !version) { console.error('node tools/pack.mjs <rozbalený mrpack> <
 const REPO = 'https://raw.githubusercontent.com/samuelthomask/draci-a-pohoda/main/pack/';
 const OUT = 'pack/pack.json', H = { 'User-Agent': 'generic-client/1.0', 'Content-Type': 'application/json' };
 // Licence těchto souborů dovoluje šíření, proto smí ležet v našem repozitáři.
-const FREE = ['albinoicon-', 'alltheleaks-', 'bod-wingsuits-', 'bossintros-', 'configured-', 'crafttag'];
+const FREE = ['albinoicon-', 'alltheleaks-', 'bod-wingsuits-', 'bossintros-', 'configured-', 'crafttag', 'draci-opravy-'];
 // Stejná verze od autora na Modrinthu, jen jinak zabalená.
 const TWIN = { balm: 'balm', Clumps: 'clumps', Controlling: 'controlling', Searchables: 'searchables', caelus: 'caelus', corpse: 'corpse', kleeslabs: 'kleeslabs', 'sound-physics': 'sound-physics-remastered', 'trade-cycling': 'trade-cycling', 'fabric-api': 'forgified-fabric-api', GlitchCore: 'glitchcore' };
 // Hezčí jména tam, kde je jinak vidět jen název souboru.
