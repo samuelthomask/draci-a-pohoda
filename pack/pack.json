@@ -1,7 +1,7 @@
 {
  "format": 1,
  "name": "Draci a pohoda",
- "version": "1.2.13",
+ "version": "1.2.14",
  "minecraft": "1.20.1",
  "forge": "47.4.28",
  "app": {
@@ -17,6 +17,24 @@
   }
  },
  "history": [
+  {
+   "version": "1.2.14",
+   "date": "2027-01-01",
+   "cs": [
+    "Nový mod Optimized Block Entities [OBE]: Optimization mod to make block entities like chests, beds, shulker boxes and more render faster and look better.",
+    "Nový mod Gnetum: Distribute HUD updates over multiple frames to improve performance",
+    "Nový mod Ixeris: Buffered raw input and threaded event polling",
+    "Nový mod Kerria: Faster texture animation",
+    "Nový mod Faster Shadow Mapper [FSM]: Slightly improves the speed of the shadow mapper in popular shader mods including Iris, Optifine, Oculus and Beryl."
+   ],
+   "en": [
+    "New mod Optimized Block Entities [OBE]: Optimization mod to make block entities like chests, beds, shulker boxes and more render faster and look better.",
+    "New mod Gnetum: Distribute HUD updates over multiple frames to improve performance",
+    "New mod Ixeris: Buffered raw input and threaded event polling",
+    "New mod Kerria: Faster texture animation",
+    "New mod Faster Shadow Mapper [FSM]: Slightly improves the speed of the shadow mapper in popular shader mods including Iris, Optifine, Oculus and Beryl."
+   ]
+  },
   {
    "version": "1.2.13",
    "date": "2026-12-31",
@@ -3172,6 +3190,61 @@
    "catalog": true,
    "icon": "https://cdn.modrinth.com/data/VtMfe1Va/56fe453bf2ccfff52b0b43b805e955ba5ffd2c9e_96.webp",
    "page": "https://modrinth.com/project/s-lib"
+  },
+  {
+   "id": "AtOSAunf",
+   "path": "mods/obe+1.20.1-forge-1.3.4-srg.jar",
+   "size": 937186,
+   "sha512": "36f954ee61a23d61510b0dacf28064fd9b98bcfaa23f26627a7efdec074fb2f8cae1d1a794e0a49f3ec963d5333c02ba256b07120a23c89764bfbcc42063b3a9",
+   "url": "https://cdn.modrinth.com/data/AtOSAunf/versions/ZPB4acrM/obe%2B1.20.1-forge-1.3.4-srg.jar",
+   "name": "Optimized Block Entities [OBE]",
+   "catalog": true,
+   "icon": "https://cdn.modrinth.com/data/AtOSAunf/69b47bd32742ce09ef7a03ccc2fc5876aff60413_96.webp",
+   "page": "https://modrinth.com/project/obe"
+  },
+  {
+   "id": "7MoE34WK",
+   "path": "mods/gnetum-2.5.3+1.20.1-forge.jar",
+   "size": 736212,
+   "sha512": "2142b7b4bc46a30fc02e931a259be0260c021c5803d4cdd98eef085ec559e58ec007ffb5e9fc474d26b0abdc9098d309a9098383f8c50200a6bb9fae404f4fe7",
+   "url": "https://cdn.modrinth.com/data/7MoE34WK/versions/OTbHIx4D/gnetum-2.5.3%2B1.20.1-forge.jar",
+   "name": "Gnetum",
+   "catalog": true,
+   "icon": "https://cdn.modrinth.com/data/7MoE34WK/859d00e4c659579b988c3a10ecec1c30fb572158.png",
+   "page": "https://modrinth.com/project/gnetum"
+  },
+  {
+   "id": "p8RJPJIC",
+   "path": "mods/Ixeris-4.7.1+1.20.1-forge.jar",
+   "size": 1597121,
+   "sha512": "0bac502f49bbb79c78c5690d8e65edf9a643920ec4f44c293fa0383344e567d64929d8b17efcc346b0cf54affe0a83b6765748f6a70f050a6c1577f7c61ed943",
+   "url": "https://cdn.modrinth.com/data/p8RJPJIC/versions/WMfiS2Ql/Ixeris-4.7.1%2B1.20.1-forge.jar",
+   "name": "Ixeris",
+   "catalog": true,
+   "icon": "https://cdn.modrinth.com/data/p8RJPJIC/4ca312df105cb246a91f5b782bfd863930d8888f_96.webp",
+   "page": "https://modrinth.com/project/ixeris"
+  },
+  {
+   "id": "f0ruQTF7",
+   "path": "mods/Kerria-1.4.0+1.20.1-forge.jar",
+   "size": 812446,
+   "sha512": "8c03031f4ddd55f475667d936ff95bbe222ae89518dce5ee4f7696072eb0162281697ea3583f131eb5e0bee6d9fc473ce3e1493a891a8d3f8014b23fbbf05590",
+   "url": "https://cdn.modrinth.com/data/f0ruQTF7/versions/PG6ExIQT/Kerria-1.4.0%2B1.20.1-forge.jar",
+   "name": "Kerria",
+   "catalog": true,
+   "icon": "https://cdn.modrinth.com/data/f0ruQTF7/d132a2ccda634343a95e7f3b81e796e9c0f297b4_96.webp",
+   "page": "https://modrinth.com/project/kerria-opt"
+  },
+  {
+   "id": "OsnvQwPM",
+   "path": "mods/fastershadowmapper+1.20.1-forge-1.0.2.jar",
+   "size": 21832,
+   "sha512": "37da98e8b6cd5df8ad264df7c406acefc6514e38b5129edfea6c0a0df7bc201d8f73e621ffff9f49b52a3dcb586eaa626aefa0c02428cc5e0624c1dd3a154d00",
+   "url": "https://cdn.modrinth.com/data/OsnvQwPM/versions/DeoyBX9g/fastershadowmapper%2B1.20.1-forge-1.0.2.jar",
+   "name": "Faster Shadow Mapper [FSM]",
+   "catalog": true,
+   "icon": "https://cdn.modrinth.com/data/OsnvQwPM/225357d59ebc34a578942fde6ee1979d6b9ea4cb_96.webp",
+   "page": "https://modrinth.com/project/faster-shadow-mapper"
   }
  ],
  "configs": [],
