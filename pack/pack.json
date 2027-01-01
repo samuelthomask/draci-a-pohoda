@@ -1,7 +1,7 @@
 {
  "format": 1,
  "name": "Draci a pohoda",
- "version": "1.2.16",
+ "version": "1.2.17",
  "minecraft": "1.20.1",
  "forge": "47.4.28",
  "app": {
@@ -17,6 +17,16 @@
   }
  },
  "history": [
+  {
+   "version": "1.2.17",
+   "date": "2027-01-01",
+   "cs": [
+    "Tinkers' Construct: láva a roztavené kovy v nádrži i v peci jdou vidět se zapnutými shadery"
+   ],
+   "en": [
+    "Tinkers' Construct: lava and molten metals in tanks and the smeltery show up with shaders on"
+   ]
+  },
   {
    "version": "1.2.16",
    "date": "2027-01-01",
@@ -3257,7 +3267,30 @@
    "page": "https://modrinth.com/project/faster-shadow-mapper"
   }
  ],
- "configs": [],
+ "configs": [
+  {
+   "id": "config/mantle-client.toml",
+   "name": "mantle-client.toml",
+   "path": "config/mantle-client.toml",
+   "size": 1303,
+   "sha512": "825899c5096ffc7785452bd1051c56c20c5b75e5ebacfb85665cf0a5c7f43ca9af8f903ad3373b245c8da76a7a07132649c00f7a0772a18a22234dbbbeeea876",
+   "url": "https://raw.githubusercontent.com/samuelthomask/draci-a-pohoda/main/pack/files/config/mantle-client.toml",
+   "old": [
+    "6dd426e0d0d0123f0ed2fd23fcb2ea46f1f876a67c162d99ec59b5d9632f383705d4db5bdb2ea5484a775b854ac4df7a797f5e9b37d4eb23b112c4413bcbeda7",
+    "84793b88a45b297da55d191577d2c8678daa7402bcd6ca01b81a43f57a3543f9d1f8a607eff73578e89eb4bb76deecf99c40cbb94fd9caeb30e922736e00b54b",
+    "0cb0ec3d70123b21bac535530c4d45641f2eabb2126f7ae82f2e337f04c51755b3eb7185d92416aec5936a3430eeba011dc2b446bb30eac6fd9509c9ef1c86e2",
+    "5589a0f12f776305ffa428b4ae3f7c563699502288990e192d10206cfcfd3323836a7dc6448d05caba3152ad873421edabad1e8413d7dd7115c7929b53bc61b5",
+    "18fcd0ef10a357d472cc0e7f629fad60f63de9dce2547dfd12ee307fd8e60483ea354004ee74bb1ac230a5f0d5e2a0202287e206c8de681ab9ddab767396a55a",
+    "79a4f8c4ab04fdb90945f4c1fde50d16c4aa5dda1137c5aae8bebccd482c012131eb18a680303b2e13ef060856aa40dd597dcf8bebab2527ad0d031b7ef49d20",
+    "8c0c0a53a02d56cfff54d62a5b0a095c0e37bbb00222f1ced1bf5afd2591e22e268c0ac690fb11f9fce8cf9052fd56a4bdd92e46a60fdeb42c57d3bf3072e9fe",
+    "efccbddbc343d164b71922aa4f54c833cb2366b02fe60b1f01a25432bfa48f8b8bfa93c1ca834cdc833188ba2d93e5df653af6871a66389ad5fbb5778f032746",
+    "95896a74ca93f01937d8c005bfaad04a760d8c00a23cfa0737301fed65fa525a4f5cefa6be32643b874e1184802c9f8e2ba48e38448d4754f8133c99d43e1bf0",
+    "da6263aa52ef84bf4fd74a625e8e8fab295da7854383505c09b82be45e828d655722a915ba413962d9eb29b0b9502f2995bc386fd91c1b1c62c752a8d4ecbceb",
+    "4f15c6da900e2a80cf2f542f03e5308bd130121f9cee6943bf8d00a0fff0d1098db5002524e910d598afebb53cbda6a6ecc6f1131e7f464718a5dd98129e6d22",
+    "b56faaee83f11000b2358664ac315e99f9168b315191c8a8913b9669179d9c882d6ee099cef8eed5c9b443dcc3ad943ae49d7d1e0c1f811c5ab6e03655f18e87"
+   ]
+  }
+ ],
  "presets": [
   {
    "id": "gui",

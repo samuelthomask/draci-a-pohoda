@@ -272,12 +272,12 @@ mod tests {
         let d = draft(vec![item("novyNovy", "mods/novy.jar"), item(id, "mods/jina-verze.jar")], &[second["id"].as_str().unwrap()]);
         let new = release(&b, &d, "2027-01-01", &["Nový mod".into()], &[]).unwrap();
         let p = parse(&new.to_string(), None).unwrap();
-        assert_eq!((p.items.len(), p.version.as_str(), p.history[0].cs[0].as_str()), (b["items"].as_array().unwrap().len(), "1.2.13", "Nový mod"));
+        assert_eq!((p.items.len(), p.version.as_str(), p.history[0].cs[0].as_str()), (b["items"].as_array().unwrap().len(), next(b["version"].as_str().unwrap()).unwrap().as_str(), "Nový mod"));
         assert!(p.items.iter().find(|i| i.id == id).unwrap().replaces.iter().any(|r| r == old));
-        assert!(p.removed.iter().any(|r| r == gone) && new["dropped"][0] == second["id"]);
+        assert!(p.removed.iter().any(|r| r == gone) && new["dropped"].as_array().unwrap().last() == Some(&second["id"]));
         // Znovu přidaný mod už se nesmí mazat.
         let back = apply(&new, &draft(vec![item(second["id"].as_str().unwrap(), gone)], &[])).unwrap();
-        assert!(back["removed"].as_array().unwrap().iter().all(|r| r != gone) && back["dropped"] == json!([]));
+        assert!(back["removed"].as_array().unwrap().iter().all(|r| r != gone) && back["dropped"] == b["dropped"]);
     }
 
     #[test]
